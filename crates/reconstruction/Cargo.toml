@@ -1,0 +1,9 @@
+[package]
+name="av-reconstruction"
+version.workspace=true
+edition.workspace=true
+license.workspace=true
+[dependencies]
+serde.workspace=true
+av-geometry={path="../geometry"}
+image={version="0.25",default-features=false,features=["png","jpeg"]}

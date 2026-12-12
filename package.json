@@ -1,0 +1,42 @@
+{
+  "name": "assemblavatar",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.4.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:chat": "bun scripts/web.ts chat",
+    "dev:studio:web": "bun scripts/web.ts studio",
+    "dev:studio": "bun scripts/studio.ts",
+    "dev:server": "bun apps/server/main.ts",
+    "build": "bun scripts/build.ts",
+    "build:studio": "bun scripts/studio.ts build",
+    "test:unit": "bun test tests/unit",
+    "test:browser": "bun run build && bun tests/browser/run.ts",
+    "test:desktop": "bash tests/desktop/run.sh",
+    "test:live": "bun tests/live.ts",
+    "check": "tsc && biome lint apps packages tests scripts && prettier --check apps packages scripts tests && bun scripts/check.ts",
+    "format": "prettier --write apps packages scripts tests",
+    "benchmark": "bun tests/benchmarks/replay.ts",
+    "audit:config": "bun scripts/audit.ts",
+    "bundle:deb": "bun run build:studio && cd apps/studio && bun x --no-install tauri bundle --bundles deb",
+    "test": "bun run test:unit"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.13",
+    "@tauri-apps/cli": "2.12.4",
+    "@types/bun": "1.4.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "playwright": "1.65.1",
+    "prettier": "3.10.1"
+  }
+}

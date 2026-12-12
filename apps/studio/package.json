@@ -1,0 +1,19 @@
+{
+  "name": "@av/studio",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.76.0",
+    "@tauri-apps/api": "2.12.4",
+    "@av/ui": "workspace:*",
+    "@av/avatar-format": "workspace:*",
+    "@av/renderer": "workspace:*",
+    "@av/runtime": "workspace:*",
+    "@av/audio": "workspace:*",
+    "three": "0.187.0"
+  }
+}

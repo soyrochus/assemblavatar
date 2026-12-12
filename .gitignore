@@ -1,1 +1,14 @@
 /target
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+config.toml
+*.avatar
+*.avproject
+*.log
+apps/studio/src-tauri/gen/
+reports/
+.DS_Store
+!apps/chat/public/mira.avatar

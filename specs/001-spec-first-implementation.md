@@ -2,7 +2,7 @@
 
 **Revision 0.1 · 12 December 2026 · Design for implementation**
 
-**Source of product behaviour** — [Assemblavatar product blueprint v1.0](../Assemblavatar.json). Use the [interactive mockup](../Assemblavatar.html) and [PDF](../Assemblavatar.pdf) for visual intent. The portraits, example conversation, motion curves and slider values are illustrative. Obtain separate production assets and measure actual behaviour.
+**Source of product behaviour** — [Assemblavatar product blueprint v1.0](docs/Assemblavatar.json). Use the [interactive mockup](docs/Assemblavatar.html) and [PDF](docs/Assemblavatar.pdf) for visual intent. The portraits, example conversation, motion curves and slider values are illustrative. Obtain separate production assets and measure actual behaviour.
 
 **First demonstration** — Open Chat with a licensed, expressive 3D head. Speak for five minutes. Interrupt it halfway through an answer. The sound and the mouth must stop together, and the next answer must start without replaying the old one. Demonstrate this before spending time on the accuracy of a reconstructed face.
 

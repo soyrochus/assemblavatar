@@ -1,6 +1,12 @@
-[package]
-name = "assemblavatar"
+[workspace]
+resolver = "3"
+members = ["apps/studio/src-tauri", "crates/config", "crates/geometry", "crates/reconstruction"]
+[workspace.package]
 version = "0.1.0"
+license = "MIT"
 edition = "2024"
-
-[dependencies]
+[workspace.dependencies]
+serde = {version = "1", features = ["derive"]}
+serde_json = "1"
+[profile.dev]
+debug = 0

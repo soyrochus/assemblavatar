@@ -1,0 +1,132 @@
+[
+  {
+    "sampleRate": 44100,
+    "delay": 0,
+    "cuts": 100,
+    "stale": 0,
+    "first": 0,
+    "processingPercent": {
+      "median": 0.241,
+      "p95": 0.294,
+      "p99": 0.559,
+      "max": 29.294
+    }
+  },
+  {
+    "sampleRate": 44100,
+    "delay": 40,
+    "cuts": 100,
+    "stale": 0,
+    "first": 1764,
+    "processingPercent": {
+      "median": 0.248,
+      "p95": 0.277,
+      "p99": 0.304,
+      "max": 36.337
+    }
+  },
+  {
+    "sampleRate": 44100,
+    "delay": 80,
+    "cuts": 100,
+    "stale": 0,
+    "first": 3528,
+    "processingPercent": {
+      "median": 0.251,
+      "p95": 0.272,
+      "p99": 0.326,
+      "max": 17.03
+    }
+  },
+  {
+    "sampleRate": 44100,
+    "delay": 100,
+    "cuts": 100,
+    "stale": 0,
+    "first": 4410,
+    "processingPercent": {
+      "median": 0.248,
+      "p95": 0.291,
+      "p99": 0.53,
+      "max": 24.78
+    }
+  },
+  {
+    "sampleRate": 44100,
+    "delay": 120,
+    "cuts": 100,
+    "stale": 0,
+    "first": 5292,
+    "processingPercent": {
+      "median": 0.245,
+      "p95": 0.277,
+      "p99": 0.433,
+      "max": 22.672
+    }
+  },
+  {
+    "sampleRate": 48000,
+    "delay": 0,
+    "cuts": 100,
+    "stale": 0,
+    "first": 0,
+    "processingPercent": {
+      "median": 0.257,
+      "p95": 0.289,
+      "p99": 0.54,
+      "max": 37.914
+    }
+  },
+  {
+    "sampleRate": 48000,
+    "delay": 40,
+    "cuts": 100,
+    "stale": 0,
+    "first": 1920,
+    "processingPercent": {
+      "median": 0.272,
+      "p95": 0.308,
+      "p99": 0.524,
+      "max": 14.067
+    }
+  },
+  {
+    "sampleRate": 48000,
+    "delay": 80,
+    "cuts": 100,
+    "stale": 0,
+    "first": 3840,
+    "processingPercent": {
+      "median": 0.274,
+      "p95": 0.302,
+      "p99": 0.385,
+      "max": 27.829
+    }
+  },
+  {
+    "sampleRate": 48000,
+    "delay": 100,
+    "cuts": 100,
+    "stale": 0,
+    "first": 4800,
+    "processingPercent": {
+      "median": 0.274,
+      "p95": 0.311,
+      "p99": 0.41,
+      "max": 39.587
+    }
+  },
+  {
+    "sampleRate": 48000,
+    "delay": 120,
+    "cuts": 100,
+    "stale": 0,
+    "first": 5760,
+    "processingPercent": {
+      "median": 0.272,
+      "p95": 0.328,
+      "p99": 0.602,
+      "max": 15.529
+    }
+  }
+]

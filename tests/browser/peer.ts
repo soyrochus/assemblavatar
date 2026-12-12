@@ -1,0 +1,150 @@
+import type { Page } from "playwright"
+import { strict as assert } from "node:assert"
+declare global {
+  interface Window {
+    testPeer: {
+      stream: MediaStream
+      remote: GainNode
+      mic: GainNode
+      pc: RTCPeerConnection
+      data?: RTCDataChannel
+    }
+  }
+}
+export async function voiceTest(page: Page) {
+  // Both ends are synthesized locally. No system microphone or provider is involved.
+  await page.route("**/api/v1/capabilities", (route) =>
+    route.fulfill({ json: { lookaheadMs: 80, liveAvailable: true } }),
+  )
+  await page.route("**/api/v1/live/sessions", async (route) => {
+    const { offerSdp } = route.request().postDataJSON()
+    const answerSdp = await page.evaluate(async (sdp) => {
+      const pc = window.testPeer.pc
+      await pc.setRemoteDescription({ type: "offer", sdp })
+      await pc.setLocalDescription(await pc.createAnswer())
+      if (pc.iceGatheringState !== "complete")
+        await new Promise<void>((r) => {
+          pc.onicegatheringstatechange = () => {
+            if (pc.iceGatheringState === "complete") r()
+          }
+        })
+      return pc.localDescription?.sdp
+    }, offerSdp)
+    await route.fulfill({ json: { sessionId: "in-process", answerSdp } })
+  })
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext()
+      await context.resume()
+      const makeTone = (freq: number) => {
+        const destination = context.createMediaStreamDestination(),
+          osc = context.createOscillator(),
+          gain = context.createGain()
+        gain.gain.value = 0
+        osc.frequency.value = freq
+        osc.connect(gain)
+        gain.connect(destination)
+        osc.start()
+        return { gain, stream: destination.stream }
+      }
+      const local = makeTone(230),
+        reply = makeTone(550)
+      const pc = new RTCPeerConnection()
+      pc.addTrack(reply.stream.getAudioTracks()[0], reply.stream)
+      window.testPeer = { pc, mic: local.gain, remote: reply.gain, stream: local.stream }
+      pc.ondatachannel = ({ channel }) => {
+        window.testPeer.data = channel
+        const send = (type: string, client_event_id?: string) =>
+          channel.send(JSON.stringify({ type, client_event_id }))
+        const start = () => send("session.started")
+        if (channel.readyState === "open") start()
+        else channel.onopen = start
+        channel.onmessage = ({ data }) => {
+          const msg = JSON.parse(data)
+          if (msg.type === "session.close") send("session.closed")
+          else send(msg.type + "d", msg.event_id)
+        }
+      }
+      return local.stream
+    }
+  })
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click()
+  const status = (name: string) => page.locator(".badge").filter({ hasText: name }).waitFor()
+  await click("Demo")
+  await click("Live call")
+  await page.evaluate(() => {
+    const accept = navigator.mediaDevices.getUserMedia
+    navigator.mediaDevices.getUserMedia = async () => {
+      navigator.mediaDevices.getUserMedia = accept
+      throw new DOMException("Denied by test", "NotAllowedError")
+    }
+  })
+  await click("Start call")
+  await page.getByText(/Allow microphone access/).waitFor()
+  await status("Preview")
+  await click("Start call")
+  await status("Listening")
+  await page.evaluate(() => {
+    window.testPeer.remote.gain.value = 0.18
+  })
+  await status("Speaking")
+  await page.evaluate(() =>
+    window.testPeer.data?.send(
+      JSON.stringify({
+        type: "session.output_transcript.delta",
+        delta: "First reply",
+        start_ms: 0,
+        end_ms: 400,
+      }),
+    ),
+  )
+  await page.locator(".transcript").getByText("First reply", { exact: false }).waitFor()
+  await page.evaluate(() => {
+    window.testPeer.mic.gain.value = 0.23
+  })
+  await status("Listening")
+  await click("Mute")
+  await page.waitForFunction(() => !window.testPeer.stream.getAudioTracks()[0].enabled)
+  await status("Thinking")
+  await page.evaluate(() => {
+    window.testPeer.mic.gain.value = 0
+  })
+  await click("Unmute")
+  await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].enabled)
+  await page.evaluate(() => {
+    const p = window.testPeer
+    p.data?.send(
+      JSON.stringify({
+        type: "session.output_transcript.delta",
+        delta: "STALE",
+        start_ms: 100,
+        end_ms: 300,
+      }),
+    )
+    p.remote.gain.value = 0
+  })
+  await page.waitForTimeout(500)
+  await page.evaluate(() => {
+    window.testPeer.remote.gain.value = 0.19
+  })
+  await status("Speaking")
+  assert(!(await page.locator(".transcript").innerText()).includes("STALE"))
+  await click("Mute")
+  await page.waitForFunction(() => !window.testPeer.stream.getAudioTracks()[0].enabled)
+  await click("Unmute")
+  await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].enabled)
+  await click("End call")
+  await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
+  await status("Preview")
+  await click("Start call")
+  await status("Listening")
+  await page.evaluate(() => {
+    window.testPeer.stream.getAudioTracks()[0].dispatchEvent(new Event("ended"))
+  })
+  await page.getByText(/microphone disconnected/).waitFor()
+  await status("Preview")
+  await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
+  console.log(
+    "WebRTC denial, retry, VAD, interruption, stale captions, mid-speech mute, end and device loss passed",
+  )
+}

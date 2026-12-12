@@ -1,0 +1,17 @@
+{
+  "name": "@av/ui",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./index.tsx",
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.76.0",
+    "@fontsource-variable/dm-sans": "5.3.0",
+    "@av/avatar-format": "workspace:*",
+    "@av/renderer": "workspace:*",
+    "@av/runtime": "workspace:*",
+    "@av/audio": "workspace:*"
+  }
+}

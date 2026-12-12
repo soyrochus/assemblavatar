@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "channels": {
+      "minItems": 7,
+      "maxItems": 13,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "jawOpen",
+              "lipClose",
+              "lipRound",
+              "lipSpread",
+              "smile",
+              "blinkL",
+              "blinkR",
+              "browRaise",
+              "cheekRaise",
+              "gazeLeft",
+              "gazeRight",
+              "gazeUp",
+              "gazeDown"
+            ]
+          },
+          "max": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "targets": {
+            "minItems": 1,
+            "maxItems": 512,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                { "type": "number", "exclusiveMinimum": 0, "maximum": 2 }
+              ],
+              "items": false,
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        "required": ["id", "max", "targets"],
+        "additionalProperties": false
+      }
+    },
+    "speech": {
+      "type": "object",
+      "propertyNames": { "type": "string", "enum": ["rest", "closed", "open", "round", "wide"] },
+      "additionalProperties": {
+        "minItems": 7,
+        "maxItems": 13,
+        "type": "array",
+        "items": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "required": ["rest", "closed", "open", "round", "wide"]
+    },
+    "presets": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+      },
+      "additionalProperties": {
+        "minItems": 7,
+        "maxItems": 13,
+        "type": "array",
+        "items": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  },
+  "required": ["channels", "speech", "presets"],
+  "additionalProperties": false
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@av/server",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@av/protocol": "workspace:*",
+    "@av/config": "workspace:*"
+  }
+}

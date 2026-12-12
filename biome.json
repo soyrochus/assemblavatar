@@ -1,0 +1,1 @@
+{"files":{"includes":["**/*.ts","**/*.tsx","!!**/dist","!!**/src-tauri"]},"linter":{"rules":{"recommended":false,"correctness":{"noUnusedImports":"error","noUnreachable":"error","useHookAtTopLevel":"error"},"suspicious":{"noExplicitAny":"error","noDoubleEquals":"off","noDuplicateObjectKeys":"error"}}}}

@@ -1,0 +1,40 @@
+[
+  {
+    "os": { "OPENAI_API_KEY": "A" },
+    "env": "OPENAI_API_KEY=B",
+    "file": "OPENAI_API_KEY='C'",
+    "key": "A",
+    "delay": 80
+  },
+  { "os": {}, "env": "OPENAI_API_KEY=B", "file": "OPENAI_API_KEY='C'", "key": "B", "delay": 80 },
+  { "os": {}, "env": "", "file": "OPENAI_API_KEY='C'", "key": "C", "delay": 80 },
+  { "os": {}, "env": "", "file": "", "key": "", "delay": 80 },
+  {
+    "os": { "OPENAI_API_KEY": "" },
+    "env": "OPENAI_API_KEY=B",
+    "file": "OPENAI_API_KEY='C'",
+    "key": "",
+    "delay": 80
+  },
+  {
+    "os": { "ASSEMBLAVATAR_LOOKAHEAD_MS": "60" },
+    "env": "# ignored\n OPENAI_API_KEY = 'a=b#$'\nASSEMBLAVATAR_LOOKAHEAD_MS=100",
+    "file": "ASSEMBLAVATAR_LOOKAHEAD_MS=120",
+    "key": "a=b#$",
+    "delay": 60
+  },
+  {
+    "os": {},
+    "env": "ASSEMBLAVATAR_LOOKAHEAD_MS=0",
+    "file": "ASSEMBLAVATAR_LOOKAHEAD_MS=120",
+    "key": "",
+    "delay": 0
+  },
+  {
+    "os": { "ASSEMBLAVATAR_LOOKAHEAD_MS": "-1" },
+    "env": "ASSEMBLAVATAR_LOOKAHEAD_MS=40",
+    "file": "",
+    "invalid": true
+  },
+  { "os": {}, "env": "OPENAI_API_KEY=x\nOPENAI_API_KEY=y", "file": "", "invalid": true }
+]

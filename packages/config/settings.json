@@ -1,0 +1,19 @@
+{
+  "OPENAI_API_KEY": { "type": "secret", "default": "" },
+  "OPENAI_LIVE_MODEL": { "type": "id", "default": "gpt-live-1.1", "host": "server" },
+  "OPENAI_LIVE_VOICE": { "type": "id", "default": "marin", "host": "server" },
+  "OPENAI_IMAGE_MODEL": { "type": "optionalId", "default": "", "host": "studio" },
+  "ASSEMBLAVATAR_PORT": { "type": "int", "min": 1, "max": 65535, "default": 8787, "host": "server" },
+  "ASSEMBLAVATAR_CHAT_ORIGIN": {
+    "type": "origin",
+    "default": "http://localhost:5173",
+    "host": "server"
+  },
+  "ASSEMBLAVATAR_LOOKAHEAD_MS": { "type": "int", "min": 0, "max": 200, "default": 80 },
+  "ASSEMBLAVATAR_MODEL_DIR": { "type": "path", "default": "", "host": "studio" },
+  "ASSEMBLAVATAR_LOG_LEVEL": {
+    "type": "enum",
+    "options": ["error", "warn", "info", "debug"],
+    "default": "info"
+  }
+}

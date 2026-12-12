@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": { "type": "string", "const": "assemblavatar" },
+    "version": { "type": "string", "const": "1.0" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+    "requiredControls": {
+      "minItems": 7,
+      "maxItems": 13,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "jawOpen",
+          "lipClose",
+          "lipRound",
+          "lipSpread",
+          "smile",
+          "blinkL",
+          "blinkR",
+          "browRaise",
+          "cheekRaise",
+          "gazeLeft",
+          "gazeRight",
+          "gazeUp",
+          "gazeDown"
+        ]
+      }
+    },
+    "sha256": {
+      "type": "object",
+      "properties": {
+        "model.glb": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "controls.json": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "required": ["model.glb", "controls.json"],
+      "additionalProperties": false
+    },
+    "assets": {
+      "minItems": 1,
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+          },
+          "credit": { "type": "string", "minLength": 1 },
+          "license": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+          },
+          "licenseUrl": { "type": "string" },
+          "source": { "type": "string", "minLength": 1 },
+          "changes": { "type": "string" },
+          "notice": { "type": "string" }
+        },
+        "required": ["id", "credit", "license", "licenseUrl", "source", "changes", "notice"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["format", "version", "name", "requiredControls", "sha256", "assets"],
+  "additionalProperties": false
+}
