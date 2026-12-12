@@ -1,9 +1,14 @@
 import { z } from "zod"
+import { liveVoice } from "./voices"
+export { liveVoice, voiceGroups, voiceName, type LiveVoice } from "./voices"
 export const capabilities = z.strictObject({
   liveAvailable: z.boolean(),
   lookaheadMs: z.number().int().min(0).max(200),
+  // Older brokers omit this field. Unlisted server defaults stay private.
+  defaultVoice: liveVoice.nullable().optional(),
 })
 export const offer = z.strictObject({
+  voice: liveVoice.optional(),
   offerSdp: z
     .string()
     .max(65536)

@@ -1,10 +1,11 @@
-import { offer, answer } from "@av/protocol"
+import { offer, answer, liveVoice } from "@av/protocol"
 import type { Config } from "@av/config"
 export function broker(
   { values: v }: Config,
   upstream: typeof fetch | ((url: string, init: RequestInit) => Promise<Response>) = fetch,
 ) {
   const attempts = new Map<string, number[]>()
+  const defaultVoice = liveVoice.safeParse(v.OPENAI_LIVE_VOICE).data ?? null
   const dev = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(v.ASSEMBLAVATAR_CHAT_ORIGIN)
   function limited(id: string, limit: number) {
     const now = Date.now(),
@@ -28,7 +29,11 @@ export function broker(
       })
     if (req.method === "GET" && path === "/healthz") return send(200, { ok: true })
     if (req.method === "GET" && path === "/api/v1/capabilities")
-      return send(200, { liveAvailable: !!v.OPENAI_API_KEY, lookaheadMs: v.ASSEMBLAVATAR_LOOKAHEAD_MS })
+      return send(200, {
+        liveAvailable: !!v.OPENAI_API_KEY,
+        lookaheadMs: v.ASSEMBLAVATAR_LOOKAHEAD_MS,
+        defaultVoice,
+      })
     if (path !== "/api/v1/live/sessions" || req.method !== "POST") return fail(404, "NOT_FOUND")
     if (
       req.headers.get("origin") !== v.ASSEMBLAVATAR_CHAT_ORIGIN ||
@@ -63,7 +68,7 @@ export function broker(
         body: JSON.stringify({
           session: {
             model: v.OPENAI_LIVE_MODEL,
-            audio: { output: { voice: v.OPENAI_LIVE_VOICE } },
+            audio: { output: { voice: parsed.data.voice ?? v.OPENAI_LIVE_VOICE } },
             instructions:
               "You are a conversational AI avatar. Answer briefly, pause for the speaker and follow changes of question. You have no tools.",
             delegation: { type: "client" },

@@ -38,7 +38,13 @@ Open [Chat](http://localhost:5173) and choose **Play demo**. Switch questions du
 1. Open Studio. Use **Choose photos** and **Create 3D avatar** or **Try demo** for a supplied example. Edit the alias, choose **Smile** and change a slider. Drag to orbit, scroll to zoom, try Mesh and switch back to Front. Play the calibration clip. Test Vowel O, lip closure and both blinks.
 2. Select **Export avatar**. Review the notices and the fitted mouth contact measurements where available. Confirm only the checks and permissions that apply. Save the file.
 3. In Chat, choose **Load avatar** or drop the file. The model stays local. Use **Avatar details** to inspect credits or restore the original demo. A ready-made [demo package](apps/chat/public/mira.avatar) is included.
-4. For a live call, configure the broker, restart it and choose **Live call**. Start and end a call deliberately. Use the mute button to stop live microphone transmission. Audio, captions and the browser copy of the avatar are transient. Charges and provider data policies can apply.
+4. For a live call, configure the broker, restart it and choose **Live call**. Choose a voice and press **Start call**. Use the mute button to stop live microphone transmission. Audio, captions and the browser copy of the avatar are transient. Charges and provider data policies can apply.
+
+### Choose the live voice
+
+Open **Live call** or **Settings** in Chat and use **Live call voice**. **Default** follows the broker's `OPENAI_LIVE_VOICE` setting, which falls back to `marin`. Selecting a named preset saves its ID in this browser when storage is available. Choose **Default** to clear that preference. Other users, avatar files, the configured model and the prerecorded demo are unaffected.
+
+During a call, **Voice for next call** lets you choose a new voice while keeping the current conversation going. End the call and start another when you are ready. [GPT-Live sets the voice at session creation](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Changing the selection alone never starts a call.
 
 ### Create from photos
 

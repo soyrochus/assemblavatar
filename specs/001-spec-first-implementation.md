@@ -177,7 +177,7 @@ All names are uppercase. Both loaders consume the same versioned registry and co
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Broker, native Studio | Secret string. Missing or explicitly empty disables provider calls in that process. No baked-in credentials. |
 | `OPENAI_LIVE_MODEL` | Broker | Approved GPT-Live model ID. Initial candidate `gpt-live-1.1`, subject to project access and contract tests. |
-| `OPENAI_LIVE_VOICE` | Broker | Supported preset name, initially `marin`. |
+| `OPENAI_LIVE_VOICE` | Broker | Default preset, initially `marin`. A named selection in Chat overrides it for the requested session. |
 | `OPENAI_IMAGE_MODEL` | Native Studio | Compatible image-edit model ID. Absent or empty disables optional remote editing. |
 | `ASSEMBLAVATAR_PORT` | Broker | Integer 1–65535, default 8787. Listen on loopback by default. |
 | `ASSEMBLAVATAR_CHAT_ORIGIN` | Broker | Single trusted web origin. Default `http://localhost:5173` for development. Require HTTPS outside loopback. |
@@ -452,8 +452,8 @@ The browser uses same-origin routes in production and a fixed development proxy 
 
 | Route | Request | Success | Constraints |
 | --- | --- | --- | --- |
-| `GET /api/v1/capabilities` | No body | `200` with `liveAvailable` and `lookaheadMs` | Return only typed public settings. Fall back to local preview and 80 ms offline if unreachable. |
-| `POST /api/v1/live/sessions` | JSON `{"offerSdp":"…"}` | `201` with `{"sessionId":"…","answerSdp":"…"}` | Authenticate and authorize caller, validate origin, cap body at 64 KiB, enforce session creation limits, return `Cache-Control: no-store`. |
+| `GET /api/v1/capabilities` | No body | `200` with `liveAvailable`, `lookaheadMs` and `defaultVoice` | Return the configured preset ID only if listed in the shared voice catalogue, otherwise null. Fall back to local preview and 80 ms offline if unreachable. |
+| `POST /api/v1/live/sessions` | JSON `{"offerSdp":"…"}` with optional `voice` preset ID | `201` with `{"sessionId":"…","answerSdp":"…"}` | Validate the optional voice against the shared catalogue. Authenticate and authorize caller, validate origin, cap body at 64 KiB, enforce session creation limits, return `Cache-Control: no-store`. |
 | `GET /healthz` | No body | `200` with `{"ok":true}` | Process liveness only. No configuration or upstream details. |
 
 Initial hosted deployments use a trusted same-origin authentication layer with a verified subject and CSRF protection. Reject missing identity on hosted session creation. Permit local development without an account on loopback with an exact origin check. Do not rely on CORS alone. Start with five session creation attempts per minute per subject and bounded per-IP and project quotas. Set provider budget limits. Cap broker requests at ten seconds. Never retry a billable creation automatically after an ambiguous failure.
@@ -463,8 +463,8 @@ Initial hosted deployments use a trusted same-origin authentication layer with a
 ### Establishing and closing a call
 
 1. Check browser capabilities, secure context and local rig. Resume the audio context from the start gesture. Request audio with echo cancellation and noise suppression where available. Do not request video. Local input detection must observe the same microphone that the user controls.
-2. Create an `RTCPeerConnection`, attach the microphone track, register the remote track listener and create the `oai-events` data channel before the offer. Keep the microphone track disabled until connection consent and initialization complete. Set local SDP and wait for ICE gathering within a bounded timeout. Send only the offer to the broker.
-3. The server reads its own resolved key, model and voice. Submit `POST /v1/live/sessions` with `transport.type = webrtc`, the offer SDP, the configured model and preset, concise voice instructions, `store: false` and no tool access. Use client delegation with no actions. Do not let a caller provide endpoint, model, tools or instructions. Map `session.id` and `transport.sdp` into the broker response. Keep the session identifier opaque.
+2. Create an `RTCPeerConnection`, attach the microphone track, register the remote track listener and create the `oai-events` data channel before the offer. Keep the microphone track disabled until connection consent and initialization complete. Set local SDP and wait for ICE gathering within a bounded timeout. Send the offer and any explicit voice selection to the broker. Changes in Chat during a call apply to the next call.
+3. The server reads its own resolved key, model and default voice. Submit `POST /v1/live/sessions` with `transport.type = webrtc`, the offer SDP, the configured model, the validated voice or default, concise voice instructions, `store: false` and no tool access. Use client delegation with no actions. Do not let a caller provide endpoint, model, tools or instructions. Map `session.id` and `transport.sdp` into the broker response. Keep the session identifier opaque.
 4. Set the answer as the remote description. Wait for `session.started` before sending commands. HTTP creation already started the session. Connect the incoming media track only to the controlled graph. Use the negotiated WebRTC format. On denial, timeout, unsupported device or startup failure, tear down partially allocated resources and offer retry or offline replay.
 5. On End register the final listener, close local output, disable capture and send `session.close` when possible. Await `session.closed` for up to two seconds while discarding media. Then stop tracks, close the peer and context and dispose callbacks even on timeout. Mark final usage unknown on lost acknowledgement. On navigation or device loss run best-effort cleanup immediately. Never reconnect a microphone without a deliberate user action.
 

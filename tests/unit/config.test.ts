@@ -4,6 +4,8 @@ import { resolveConfig, dotenv, loadConfig } from "../../packages/config"
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { broker } from "../../apps/server/broker"
+import { capabilities, liveVoice, voiceName } from "../../packages/protocol"
 test("same key and delay precedence vectors as native Studio", () => {
   for (const v of vectors) {
     const run = () =>
@@ -36,7 +38,6 @@ test("exact launch cwd, dotenv exclusions, TOML and OS overrides", () => {
   expect(() => loadConfig({ ...env, ASSEMBLAVATAR_PORT: "0" }, cwd)).toThrow("CONFIG_INVALID")
 })
 test("broker credentials never serialized", async () => {
-  const { broker } = await import("../../apps/server/broker")
   const config = resolveConfig({ OPENAI_API_KEY: "secret-fixture" }, {}, {})
   const origin = config.values.ASSEMBLAVATAR_CHAT_ORIGIN
   const call = (value: unknown, o = origin) =>
@@ -62,4 +63,37 @@ test("broker credentials never serialized", async () => {
   for (let i = 0; i < 4; i++) await handler(call(sdp))
   expect((await handler(call(sdp))).status).toBe(429)
   expect((await broker(resolveConfig({}, {}, {}))(call(sdp))).status).toBe(503)
+})
+
+test("live voice overrides are verified, scoped to one call and leave the configured default intact", async () => {
+  const config = resolveConfig({ OPENAI_API_KEY: "test-key" }, dotenv("OPENAI_LIVE_VOICE=echo"), {
+    OPENAI_LIVE_VOICE: "ash",
+  })
+  const origin = config.values.ASSEMBLAVATAR_CHAT_ORIGIN
+  const sessions: string[] = []
+  const handle = broker(config, async (_url: string, init: RequestInit) => {
+    const { session } = JSON.parse(String(init.body))
+    sessions.push(session.audio.output.voice)
+    return Response.json({ session: { id: "test" }, transport: { sdp: "v=0" } })
+  })
+  const get = () => new Request(origin + "/api/v1/capabilities")
+  const start = (voice?: unknown) =>
+    handle(
+      new Request(origin + "/api/v1/live/sessions", {
+        method: "POST",
+        headers: { origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ offerSdp: "v=0\nm=audio 9", voice }),
+      }),
+    )
+  expect(capabilities.parse(await (await handle(get())).json()).defaultVoice).toBe("echo")
+  expect((await start()).status).toBe(201)
+  expect((await start("luciernaga")).status).toBe(201)
+  expect((await start("unknown")).status).toBe(400)
+  expect((await start({ id: "custom" })).status).toBe(400)
+  expect((await start()).status).toBe(201)
+  expect(sessions).toEqual(["echo", "luciernaga", "echo"])
+  expect(voiceName("luciernaga")).toBe("Luciérnaga")
+  expect(new Set(liveVoice.options).size).toBe(liveVoice.options.length)
+  const other = broker(resolveConfig({ OPENAI_LIVE_VOICE: "private-name" }, {}, {}))
+  expect(capabilities.parse(await (await other(get())).json()).defaultVoice).toBeNull()
 })

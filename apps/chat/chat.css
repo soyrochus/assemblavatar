@@ -201,6 +201,53 @@
   height: 68px;
   overflow: auto;
 }
+.voice-picker label {
+  display: block;
+  font-size: 14px;
+  font-weight: 620;
+}
+.voice-picker span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 7px;
+}
+.voice-picker svg {
+  position: absolute;
+  left: 14px;
+  color: var(--accent);
+  pointer-events: none;
+}
+.voice-picker svg:last-child {
+  left: auto;
+  right: 12px;
+  color: var(--muted);
+}
+.voice-picker select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 35px 12px 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  cursor: pointer;
+  font-weight: 540;
+  text-overflow: ellipsis;
+}
+.voice-picker select:hover:enabled {
+  border-color: #bfb4f6;
+}
+.voice-picker small,
+.demo-voice {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.choices .voice-picker {
+  margin-bottom: 18px;
+}
 .transcript {
   max-height: 235px;
   overflow: auto;

@@ -1,4 +1,4 @@
-import { answer } from "@av/protocol"
+import { answer, type LiveVoice } from "@av/protocol"
 import type { Player } from "@av/audio"
 export type Caption = { who: "user" | "avatar"; line: string }
 type Event = {
@@ -37,7 +37,7 @@ export class Call {
   private send(type: string, event_id?: string) {
     if (this.events?.readyState === "open") this.events.send(JSON.stringify({ type, event_id }))
   }
-  async start() {
+  async start(voice?: LiveVoice) {
     const signal = this.controller.signal
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
@@ -90,7 +90,7 @@ export class Call {
     const res = await fetch("/api/v1/live/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ offerSdp: pc.localDescription?.sdp }),
+      body: JSON.stringify({ offerSdp: pc.localDescription?.sdp, voice }),
       signal,
     })
     if (!res.ok) throw Error("SESSION")

@@ -26,14 +26,17 @@ import {
 import { decode, MAX_ARCHIVE, type Avatar } from "@av/avatar-format"
 import { type Viewer, Stage, Header, Modal, Credits, message } from "@av/ui"
 import { Player, clips, type Cue } from "@av/audio"
-import { capabilities, type Capabilities } from "@av/protocol"
+import { capabilities, type Capabilities, type LiveVoice } from "@av/protocol"
 import { Call, type Caption } from "./live"
+import { useVoicePreference, VoicePicker } from "./voice"
 import "./chat.css"
 function Chat() {
   const [avatar, show] = useState<Avatar>(),
     [error, fail] = useState(""),
     [status, statusOf] = useState("Preview")
   const [cap, configure] = useState<Capabilities>({ lookaheadMs: 80, liveAvailable: false })
+  const voice = useVoicePreference()
+  const [currentVoice, setCurrentVoice] = useState<LiveVoice | null>()
   const [active, activate] = useState<number | null>(null),
     [live, toggle] = useState(false),
     [muted, mute] = useState(false)
@@ -56,6 +59,7 @@ function Chat() {
     player.current = null
     call.current?.close()
     call.current = null
+    setCurrentVoice(undefined)
     statusOf("Preview")
     activate(null)
     tick(0)
@@ -116,6 +120,8 @@ function Chat() {
     latest.current++
     end()
     activate(index)
+    const override = cap.defaultVoice === undefined ? undefined : voice.selected
+    if (index < 0) setCurrentVoice(override ?? cap.defaultVoice ?? null)
     statusOf(live ? "Connecting" : "Preparing")
     try {
       const p = new Player(
@@ -154,7 +160,7 @@ function Chat() {
               fail("Could not resume input. Please try again.")
             },
           ))
-          await session.start()
+          await session.start(override)
         } else await p.play(index)
       } catch (e) {
         if (p === player.current)
@@ -162,7 +168,7 @@ function Chat() {
             index < 0
               ? e instanceof DOMException
                 ? message(e)
-                : "Could not connect. Check the broker, model and microphone."
+                : "Could not connect. Check the broker, model, voice and microphone."
               : "Unable to play this clip. Check audio worklet support.",
           )
       }
@@ -185,6 +191,7 @@ function Chat() {
     volumeTo(value)
     player.current?.setVolume(value)
   }
+  const voicePicker = <VoicePicker cap={cap} current={currentVoice} {...voice} />
   return (
     <>
       <Header title="Avatar Chat">
@@ -370,6 +377,7 @@ function Chat() {
                   {playing ? "Voice session" : cap.liveAvailable ? "Ready to call" : "Set up live calls"}
                 </h3>
                 <p>Microphone audio goes directly to OpenAI. Your avatar stays on this device.</p>
+                {voicePicker}
                 {!cap.liveAvailable ? (
                   <>
                     <p>Start the Bun broker with an OpenAI key to enable GPT-Live.</p>
@@ -417,6 +425,8 @@ function Chat() {
         <Modal title={modal} close={() => dialog("")}>
           {modal === "Settings" ? (
             <>
+              {voicePicker}
+              {!live && <p className="demo-voice">The demo uses prerecorded audio.</p>}
               <label className="check">
                 <input type="checkbox" checked={fixed} onChange={(e) => freeze(e.target.checked)} />
                 Fixed framing and reduced motion

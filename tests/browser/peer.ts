@@ -13,11 +13,13 @@ declare global {
 }
 export async function voiceTest(page: Page) {
   // Both ends are synthesized locally. No system microphone or provider is involved.
+  const voices: (string | undefined)[] = []
   await page.route("**/api/v1/capabilities", (route) =>
-    route.fulfill({ json: { lookaheadMs: 80, liveAvailable: true } }),
+    route.fulfill({ json: { lookaheadMs: 80, liveAvailable: true, defaultVoice: "echo" } }),
   )
   await page.route("**/api/v1/live/sessions", async (route) => {
-    const { offerSdp } = route.request().postDataJSON()
+    const { offerSdp, voice } = route.request().postDataJSON()
+    voices.push(voice)
     const answerSdp = await page.evaluate(async (sdp) => {
       const pc = window.testPeer.pc
       await pc.setRemoteDescription({ type: "offer", sdp })
@@ -72,6 +74,14 @@ export async function voiceTest(page: Page) {
   const status = (name: string) => page.locator(".badge").filter({ hasText: name }).waitFor()
   await click("Demo")
   await click("Live call")
+  const picker = page.getByRole("combobox", { name: "Live call voice" })
+  await picker.getByText("Default · Echo").waitFor({ state: "attached" })
+  assert.equal(await picker.inputValue(), "")
+  await click("Settings")
+  await page.getByRole("dialog").getByRole("combobox").selectOption("cedar")
+  await click("Close")
+  assert.equal(await picker.inputValue(), "cedar")
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
   await page.evaluate(() => {
     const accept = navigator.mediaDevices.getUserMedia
     navigator.mediaDevices.getUserMedia = async () => {
@@ -83,6 +93,10 @@ export async function voiceTest(page: Page) {
   await page.getByText(/Allow microphone access/).waitFor()
   await status("Preview")
   await click("Start call")
+  await status("Listening")
+  assert.deepEqual(voices, ["cedar"])
+  await page.getByRole("combobox", { name: "Voice for next call" }).selectOption("")
+  await page.getByText("This call uses Cedar.").waitFor()
   await status("Listening")
   await page.evaluate(() => {
     window.testPeer.remote.gain.value = 0.18
@@ -136,15 +150,26 @@ export async function voiceTest(page: Page) {
   await click("End call")
   await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
   await status("Preview")
+  assert.equal(await picker.inputValue(), "")
   await click("Start call")
   await status("Listening")
+  assert.deepEqual(voices, ["cedar", undefined])
+  await page.getByText("This call uses Echo.").waitFor()
   await page.evaluate(() => {
     window.testPeer.stream.getAudioTracks()[0].dispatchEvent(new Event("ended"))
   })
   await page.getByText(/microphone disconnected/).waitFor()
   await status("Preview")
   await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
+  await picker.selectOption("luciernaga")
+  await page.reload()
+  await click("Settings")
+  assert.equal(await picker.inputValue(), "luciernaga")
+  await picker.selectOption("")
+  await page.reload()
+  await click("Settings")
+  assert.equal(await picker.inputValue(), "")
   console.log(
-    "WebRTC denial, retry, VAD, interruption, stale captions, mid-speech mute, end and device loss passed",
+    "Voice selection, persistence, reset, WebRTC retry, interruption, stale captions, mute and device loss passed",
   )
 }
