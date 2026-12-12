@@ -24,7 +24,7 @@ Both screenshots show [Iwan van der Kleijn’s avatar](avatars/soyrochus.avatar)
 
 - **[Studio](apps/studio)** lets you create an avatar from a single front-facing photo. You can add more views or refine the portrait with OpenAI. Tune expressions, preview speech and export a portable `.avatar` file.
 - **[The runtime](packages/runtime)** combines lip and jaw movement with expressions, blinks and subtle head movements. Both Studio and Chat use the same runtime and [Three.js renderer](packages/renderer) to animate the avatar locally.
-- **[Chat](apps/chat)** is a working example of how to use the library in a conversation. Try a prerecorded exchange offline or choose a voice for a live call with OpenAI’s GPT-Live. Add the [Agents SDK harness](#ask-an-agent) to give the avatar a project to consult and a console for detailed answers.
+- **[Chat](apps/chat)** shows how to use the library in a conversation. [Choose a Chat mode](#choose-a-chat-mode) to try the offline demo, talk directly to GPT-Live or [ask an agent](#ask-an-agent) by voice or text. The agent can consult a project, search the web and show detailed answers with sources while the avatar speaks briefly.
 
 To build your own interface, see how [Chat loads an avatar](apps/chat/main.tsx) and [connects a live audio track](apps/chat/live.ts) to the [audio player](packages/audio). If your model returns text, use text-to-speech to generate the audio first.
 
@@ -66,7 +66,20 @@ Open [Chat](http://localhost:5173) and choose **Play demo**. Switch questions du
 1. Open Studio. Use **Choose photos** and **Create 3D avatar** or **Try demo** for a supplied example. Edit the alias, choose **Smile** and change a slider. Drag to orbit, scroll to zoom, try Mesh and switch back to Front. Play the calibration clip. Test Vowel O, lip closure and both blinks.
 2. Select **Export avatar**. Review the notices and the fitted mouth contact measurements where available. Confirm only the checks and permissions that apply. Save the file.
 3. In Chat, choose **Load avatar** or drop the file. The model stays local. Use **Avatar details** to inspect credits or restore the original demo. A ready-made [demo package](apps/chat/public/mira.avatar) is included.
-4. For a live call, configure the broker, restart it and choose **Live call**. Choose a voice and press **Start call**. Use the mute button to stop live microphone transmission. Audio, captions and the browser copy of the avatar are transient. Charges and provider data policies can apply.
+4. In Chat, select **Demo** and **Play demo** to hear the avatar speak, or choose one of the live options below.
+
+### Choose a Chat mode
+
+Open [Chat](http://localhost:5173) with `./start-chat.sh`. You can use the built-in avatar in every mode. **Live call** is also where you start a text-only agent session.
+
+| What you want to do | What to select | What happens |
+| --- | --- | --- |
+| Try the avatar offline | **Demo** → **Play demo** | Plays prerecorded answers. No key or microphone required. |
+| Talk directly to the model | **Live call** → **No agent** → **Start call** | GPT-Live handles the conversation. The agent’s workspace and web search tools are unavailable. |
+| Ask the agent by text | **Live call** → **Agent** → **Ask agent** | Opens the console for typed questions and written answers. The microphone stays closed. |
+| Talk to the agent | **Live call** → **Agent** → **Start call** | Speak or type. Hear a short summary and open the full report and sources in the console. |
+
+For all three online options, set `OPENAI_API_KEY` in the [broker configuration](#configuration). If Chat is already running, stop the launcher with Ctrl+C, run `./start-chat.sh` again and reload the page. Calls, agent requests and searches can incur charges. During a call, **Mute** stops microphone transmission and **Captions** toggles the text on the avatar.
 
 ### Choose the live voice
 
@@ -80,21 +93,34 @@ During a call, **Voice for next call** lets you choose a new voice while keeping
 
 ### Ask an agent
 
-Chat offers **No agent** for ordinary voice calls and **Agent** for a configurable assistant. The [OpenAI Agents SDK for TypeScript](https://openai.github.io/openai-agents-js/) runs in the local Bun broker with the same OpenAI key as Live. The avatar and voice remain independent choices.
+The [OpenAI Agents SDK for TypeScript](https://openai.github.io/openai-agents-js/) runs in the local Bun broker and uses the same OpenAI key as GPT-Live. Typed requests go directly to the agent. During a call, GPT-Live can answer conversational remarks itself and delegate tasks such as checking a file or looking up current information. The agent returns a written report and a short summary for the avatar.
 
-Restart Chat with `./start-chat.sh`. Under **Live call** or **Settings**, select **Agent**. You can start immediately or change any of these options.
+Select **Agent** under **Live call** or **Settings**. You can use a workspace, web search or both. Leave the workspace empty and web search off for a session labelled **Conversation only**.
 
-| Option | How it works |
+| Before starting the session | Example |
 | --- | --- |
-| **Prompt** | Edit the default instructions, add background, or clear the field for no additional guidance. **Reset prompt** restores the broker default. Voice and text use the same guidance. |
-| **Workspace** | Select **Browse server**, navigate to a directory and choose **Use this folder**. The agent can list, search and read files in that folder and its subfolders. Access is read-only and starts off. |
-| **Enable internet access** | Allow [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search) for current information, with clickable sources. It starts off. Search queries can reach search providers. Avoid confidential material and expect possible additional charges. |
+| **Prompt** — give the agent background or instructions for voice and text. Clear the field to remove your guidance or choose **Reset prompt** to restore the broker default. | “Explain technical terms in plain English. Lead with the decision I need to make.” |
+| **Workspace** — choose **Browse server** → a [server folder](#choose-a-server-workspace) → **Use this folder**. The agent can list, search and read files there. It cannot edit files or run shell commands. | “Read the meeting notes and list the unresolved decisions. Cite the relevant lines.” |
+| **Enable internet access** — allow the agent to search public information. You can leave the workspace empty. | “Search the web for the latest stable Bun release. Cite the official release notes.” |
+| **Workspace** and **Enable internet access** — select the Assemblavatar repository and enable search. | “Which Bun version does this project pin? Compare it with the latest stable release and cite both sources.” |
 
-Select **Ask agent** to type without a microphone. For voice, select **Start call**. For example, put meeting notes in a folder and ask “Which decisions are still open?” Enable web search separately if you want to check public information.
+Choose **Ask agent** or **Start call** when ready. To change the prompt or permissions, choose **End session** or **End call** first. Selecting **No agent** resets the agent options.
 
-The console follows both sides of the call, including remarks that need no agent work. The avatar gives a short explanation of a report. Select **Show complete answer** for the full text or **Sources** for file references and verified web links. **Read this section** requests a short explanation of one block. Choose **Follow up** on an earlier report to include it in your next typed question.
+#### How internet access works
 
-Scroll up to pause automatic scrolling. **Jump to latest** returns to the conversation. Hiding the console keeps your unsent draft and stops history downloads. The avatar can still speak. **Console only** suppresses spoken task summaries and failure notices. **Stop speaking** interrupts audio independently of **Cancel task**. A new task replaces pending work. A failed search appears in the console and the avatar can explain what happened.
+**Enable internet access** starts unchecked. Both text and voice sessions still contact OpenAI. Checking the box lets the agent use [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search) when needed. The agent can still answer without searching. Search queries can reach search providers, so keep confidential details out of web requests.
+
+**Did the agent search?** In the console, **Web search** at the top describes the session’s permissions. For the latest answer, look for the web source count. On any report, select **Sources** and look under **Web sources** for links matched to the search results. If a search fails or Chat cannot verify the sources, the console explains the problem.
+
+If the checkbox is disabled, check [`ASSEMBLAVATAR_AGENT_ALLOW_WEB`](#configure-the-harness) on the broker. Its default of `true` lets users choose whether to enable search. If the **Agent** selector is missing, check that Chat is using the local broker with a configured API key and an enabled agent model and catalogue.
+
+#### Use the agent console
+
+The console shows your messages, the avatar’s replies, task status and agent reports. It follows spoken exchanges even when **Captions** is off. On a narrow screen, select **Console** to open it.
+
+- **Show complete answer** opens the full report. **Sources** shows the cited file lines and web links when available. Choose **Follow up** on an earlier report to include it in your next typed question.
+- During a call, **Read this section** asks for a short explanation of one block. **Console only** suppresses spoken task summaries and failure notices. **Stop speaking** interrupts audio. **Cancel task** stops work in progress. Submitting a new task replaces pending work.
+- Scroll up to pause automatic scrolling. **Jump to latest** returns to the newest messages. **Hide console** preserves your unsent draft and stops history downloads while the avatar can still speak.
 
 #### Conversation history
 
