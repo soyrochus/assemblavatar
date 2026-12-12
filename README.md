@@ -24,7 +24,7 @@ Both screenshots show [Iwan van der Kleijn’s avatar](avatars/soyrochus.avatar)
 
 - **[Studio](apps/studio)** lets you create an avatar from a single front-facing photo. You can add more views or refine the portrait with OpenAI. Tune expressions, preview speech and export a portable `.avatar` file.
 - **[The runtime](packages/runtime)** combines lip and jaw movement with expressions, blinks and subtle head movements. Both Studio and Chat use the same runtime and [Three.js renderer](packages/renderer) to animate the avatar locally.
-- **[Chat](apps/chat)** is a working example of how to use the library in a conversation. Try a prerecorded exchange offline or choose a voice for a live call with OpenAI’s GPT-Live.
+- **[Chat](apps/chat)** is a working example of how to use the library in a conversation. Try a prerecorded exchange offline or choose a voice for a live call with OpenAI’s GPT-Live. Add the [Agents SDK harness](#ask-an-agent) to give the avatar a project to consult and a console for detailed answers.
 
 To build your own interface, see how [Chat loads an avatar](apps/chat/main.tsx) and [connects a live audio track](apps/chat/live.ts) to the [audio player](packages/audio). If your model returns text, use text-to-speech to generate the audio first.
 
@@ -78,6 +78,55 @@ The dropdown includes **Feminine** and **Masculine** where [OpenAI documents a p
 
 During a call, **Voice for next call** lets you choose a new voice while keeping the current conversation going. End the call and start another when you are ready. [GPT-Live sets the voice at session creation](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Changing the selection alone never starts a call.
 
+### Ask an agent
+
+Chat offers **No agent** for ordinary voice calls and **Agent** for a configurable assistant. The [OpenAI Agents SDK for TypeScript](https://openai.github.io/openai-agents-js/) runs in the local Bun broker with the same OpenAI key as Live. The avatar and voice remain independent choices.
+
+Restart Chat with `./start-chat.sh`. Under **Live call** or **Settings**, select **Agent**. You can start immediately or change any of these options.
+
+| Option | How it works |
+| --- | --- |
+| **Prompt** | Edit the default instructions, add background, or clear the field for no additional guidance. **Reset prompt** restores the broker default. Voice and text use the same guidance. |
+| **Workspace** | Select **Browse server**, navigate to a directory and choose **Use this folder**. The agent can list, search and read files in that folder and its subfolders. Access is read-only and starts off. |
+| **Enable internet access** | Allow [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search) for current information, with clickable sources. It starts off. Search queries can reach search providers. Avoid confidential material and expect possible additional charges. |
+
+Select **Ask agent** to type without a microphone. For voice, select **Start call**. For example, put meeting notes in a folder and ask “Which decisions are still open?” Enable web search separately if you want to check public information.
+
+The avatar gives a short explanation while the console holds the full answer. A web answer shows the number of sources and links to the sources OpenAI returned. If a search fails or its sources cannot be verified, the console explains what happened and the avatar can say why. Hide the console to give the avatar more room. **Console only** suppresses spoken task summaries and failure notices. **Stop speaking** interrupts audio independently of **Cancel task**. A new task replaces pending work. **Read this section** requests a short explanation of a specific block. If voice misses a request, type it.
+
+#### Choose a server workspace
+
+The picker starts in the Linux broker’s working directory. If you run `./start-chat.sh` from the Assemblavatar repository, you can choose the repository itself or open a subfolder such as `specs`. To browse other projects, set the parent directory in the broker’s environment or `.env` and restart Chat. For example, this command makes projects under your account’s `src` directory available to the picker.
+
+```sh
+ASSEMBLAVATAR_WORKSPACE_ROOT="$HOME/src" ./start-chat.sh
+```
+
+In `.env` or `config.toml`, use an absolute path such as `/home/alex/src`. A value of `.` uses the startup directory. An empty value disables browsing and leaves saved workspaces available.
+
+Only the folder you confirm becomes the agent’s workspace. The browser requests one level of names at a time and sends a directory reference when you start. There is no file upload, indexing step or temporary copy. The agent can search recursively and read line ranges on demand. A new search sees files added or edited during the session.
+
+Choose a directory whose contents you have permission to share. The tools read UTF-8 text up to 4 MiB per file. They skip hidden paths, links, common credential files, `localfixture`, dependency trees and common build outputs. These filters cannot identify every secret. For the precise limits see the [workspace specification](specs/002-spec-incorporate-agent-sdk.md#server-workspaces).
+
+**Privacy and access.** OpenAI receives your prompt, requests, relevant conversation and tool results, which may include relative filenames and excerpts. In a call the broker also receives transcripts and reflected audio from Live. It discards the audio. Avatar files and photos stay on your device. **Clear results** cancels work and clears application history. End the session for fresh provider context or to change settings. Choices stay in tab memory until you select **No agent** or reload. Ending a session cannot recall data already sent or copied. Provider policies and charges apply.
+
+#### Configure the harness
+
+These optional settings use the [normal precedence](#configuration). Restart the broker to apply changes. Keep the default prompt free of secrets because Chat displays it.
+
+```toml
+OPENAI_AGENT_MODEL = "gpt-5.4-mini"
+ASSEMBLAVATAR_DEFAULT_AGENT = "agent"
+ASSEMBLAVATAR_AGENT_PROMPT = "Be clear and concise. Ask when a request is unclear."
+ASSEMBLAVATAR_AGENT_ALLOW_WEB = true
+```
+
+Leave `ASSEMBLAVATAR_DEFAULT_AGENT` empty for **No agent**. A suggested selection never starts a session. Set `ASSEMBLAVATAR_AGENT_ALLOW_WEB=false` to disable web search for everyone using the broker. Allowing the option still requires the user to switch it on. An empty `OPENAI_AGENT_MODEL` or `ASSEMBLAVATAR_AGENT_PROFILES` disables the harness.
+
+The default `ASSEMBLAVATAR_AGENT_PROFILES=builtin` needs no file. An absolute path optionally exposes [saved workspaces](specs/002-spec-incorporate-agent-sdk.md#catalogue-format). Saved local folders use the same live read-only tools. An existing file allowlist still limits access. Pinned public GitHub workspaces require internet access and use a separate temporary snapshot. Existing version 1 catalogues contribute only workspace IDs, labels and approved files. Their role prompts and tools no longer apply.
+
+Agents are enabled only for the trusted local demo. The [SDK adapter](apps/server/agent/openai/index.ts) controls tool registration. Use its native MCP support for integrations that need it. Chat needs no MCP server.
+
 ### Create from photos
 
 1. Choose or drop up to eight JPEG or PNG photos of one person. Confirm you have permission to use their likeness. The first is the front view. Choose a well-lit photo taken at eye level, with eyes open and lips gently closed. Use the role menu to change the front view or mark a photo as an expression or evaluation reference.
@@ -127,6 +176,7 @@ For the broker, the development origin defaults to `http://localhost:5173`. For 
 | `bun run setup:vision`            | Prepare the two verified face models before running checks in a fresh checkout                                                                                    |
 | `bun run check`                   | TypeScript, lint, formatting, schema drift, registered assets, generator and workspace checks                                                                     |
 | `bun run test:unit`               | Offline component and integration cases                                                                                                                           |
+| `bun run test:agent`              | Real SDK with simulated Responses, workspace checks, approval, cancellation, delivery and replay |
 | `cargo test --workspace --locked` | Native configuration, fitting, image, revision and expiry cases                                                                                                   |
 | `bun run audit:config`            | Separate Bun startup and credential sentinel check in both UI bundles                                                                                             |
 | `bash tests/launch.sh`            | Start both browser apps from a temporary directory, check settings and reuse. Requires free ports 5173, 5174 and 17887                                            |
@@ -145,6 +195,8 @@ Use `bun x playwright install chromium` if needed or point `CHROMIUM_PATH` to a 
 - For disabled live calls check the broker's startup message and the public `/api/v1/capabilities` response. Check the launch directory with `pwd`, check the configured origin against the address bar and restart the broker after rotating a key. Avoid sending shell variables or configuration files in a bug report.
 - For a missing 3D view check WebGL 2 support, graphics acceleration and the system WebKitGTK version, then choose **Retry**. For voice, use HTTPS or localhost and check the browser's audio and microphone permissions.
 - To import a raw GLB, use indexed triangles, embedded material data and named morph targets for `jawOpen`, `lipClose`, `lipRound`, `lipSpread`, `smile`, `blinkL` and `blinkR`. The [GLB reader](packages/avatar-format/glb.ts) lists the supported subset. No additional face model installation is needed.
+
+`bun run test:agent:live` is an optional paid check on Linux with Chromium and `libespeak-ng.so.1`. Set a project budget first. It uses a synthetic README and requires explicit OS settings `AV_PAID_AGENT_SMOKE=accept-one-agent-call` and `AV_AGENT_BUDGET_CONFIRMED=yes`. It allows one synthetic voice question, one Live session, up to three Responses requests and a 60-second watchdog. A pass confirms a verified result and delivery to Live. Assess actual speech quality and timing separately. These limits cannot guarantee an exact spend.
 
 `bun run test:live` is separate. It requires the OS opt-in `AV_PAID_SMOKE=accept-one-session`, authorized project access and a configured budget. It attempts one billable, silent WebRTC session and closes it. The browser watchdog is 30 seconds. This does not enforce a dollar limit or evaluate voice quality. For conversation testing follow the [five-minute protocol](specs/001-spec-first-implementation.md#five-minute-script) with a consenting participant and local capture.
 

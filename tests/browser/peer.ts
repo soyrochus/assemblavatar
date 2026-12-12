@@ -32,60 +32,10 @@ export async function voiceTest(page: Page) {
   await page.route("**/api/v1/live/sessions", async (route) => {
     const { offerSdp, voice } = route.request().postDataJSON()
     voices.push(voice)
-    const answerSdp = await page.evaluate(async (sdp) => {
-      const pc = window.testPeer.pc
-      await pc.setRemoteDescription({ type: "offer", sdp })
-      await pc.setLocalDescription(await pc.createAnswer())
-      if (pc.iceGatheringState !== "complete")
-        await new Promise<void>((r) => {
-          pc.onicegatheringstatechange = () => {
-            if (pc.iceGatheringState === "complete") r()
-          }
-        })
-      return pc.localDescription?.sdp
-    }, offerSdp)
+    const answerSdp = await answerPeer(page, offerSdp)
     await route.fulfill({ json: { sessionId: "in-process", answerSdp } })
   })
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      const context = new AudioContext()
-      await context.resume()
-      const makeTone = (freq: number) => {
-        const destination = context.createMediaStreamDestination(),
-          osc = context.createOscillator(),
-          gain = context.createGain()
-        gain.gain.value = 0
-        osc.frequency.value = freq
-        osc.connect(gain)
-        gain.connect(destination)
-        osc.start()
-        return { gain, stream: destination.stream }
-      }
-      const local = makeTone(230),
-        reply = makeTone(550)
-      const pc = new RTCPeerConnection()
-      pc.addTrack(reply.stream.getAudioTracks()[0], reply.stream)
-      window.testPeer = { pc, mic: local.gain, remote: reply.gain, stream: local.stream }
-      pc.ondatachannel = ({ channel }) => {
-        window.testPeer.data = channel
-        const send = (type: string, client_event_id?: string) =>
-          channel.send(JSON.stringify({ type, client_event_id }))
-        const start = () => send("session.started")
-        if (channel.readyState === "open") start()
-        else channel.onopen = start
-        channel.onmessage = ({ data }) => {
-          const msg = JSON.parse(data)
-          if (msg.type === "session.close") send("session.closed")
-          else send(msg.type + "d", msg.event_id)
-        }
-        channel.onclose = () => {
-          pc.close()
-          void context.close()
-        }
-      }
-      return local.stream
-    }
-  })
+  await setupPeer(page)
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click()
   const status = async (name: string) => {
     try {
@@ -225,4 +175,60 @@ export async function voiceTest(page: Page) {
   console.log(
     "Voice selection, persistence, reset, WebRTC retry, interruption, stale captions, mute and device loss passed",
   )
+}
+export function answerPeer(page: Page, offerSdp: string) {
+  return page.evaluate(async (sdp) => {
+    const pc = window.testPeer.pc
+    await pc.setRemoteDescription({ type: "offer", sdp })
+    await pc.setLocalDescription(await pc.createAnswer())
+    if (pc.iceGatheringState !== "complete")
+      await new Promise<void>((r) => {
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === "complete") r()
+        }
+      })
+    return pc.localDescription?.sdp
+  }, offerSdp)
+}
+export async function setupPeer(page: Page) {
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext()
+      await context.resume()
+      const makeTone = (freq: number) => {
+        const destination = context.createMediaStreamDestination(),
+          osc = context.createOscillator(),
+          gain = context.createGain()
+        gain.gain.value = 0
+        osc.frequency.value = freq
+        osc.connect(gain)
+        gain.connect(destination)
+        osc.start()
+        return { gain, stream: destination.stream }
+      }
+      const local = makeTone(230),
+        reply = makeTone(550)
+      const pc = new RTCPeerConnection()
+      pc.addTrack(reply.stream.getAudioTracks()[0], reply.stream)
+      window.testPeer = { pc, mic: local.gain, remote: reply.gain, stream: local.stream }
+      pc.ondatachannel = ({ channel }) => {
+        window.testPeer.data = channel
+        const send = (type: string, client_event_id?: string) =>
+          channel.send(JSON.stringify({ type, client_event_id }))
+        const start = () => send("session.started")
+        if (channel.readyState === "open") start()
+        else channel.onopen = start
+        channel.onmessage = ({ data }) => {
+          const msg = JSON.parse(data)
+          if (msg.type === "session.close") send("session.closed")
+          else send(msg.type + "d", msg.event_id)
+        }
+        channel.onclose = () => {
+          pc.close()
+          void context.close()
+        }
+      }
+      return local.stream
+    }
+  })
 }

@@ -45,6 +45,16 @@ function parse(key: Setting, v: unknown) {
       return invalid(key)
     return Number(v)
   }
+  if (field.type === "prompt") {
+    if (typeof v !== "string" || v.length > 4000 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v))
+      return invalid(key)
+    return v
+  }
+  if (field.type === "webPolicy") {
+    if (v === true || v === "true") return "true"
+    if (v === false || v === "false" || v === "") return "false"
+    return invalid(key)
+  }
   if (typeof v !== "string" || /[\r\n\x00]/.test(v)) return invalid(key)
   if (field.type === "origin") {
     let url: URL
@@ -63,6 +73,10 @@ function parse(key: Setting, v: unknown) {
       invalid(key)
   }
   if (field.type === "id" && !/^[a-zA-Z0-9._-]{1,100}$/.test(v)) invalid(key)
+  if (field.type === "agentModel" && v && !/^[a-zA-Z0-9._-]{1,100}$/.test(v)) invalid(key)
+  if (field.type === "profile" && v && !/^[a-z][a-z0-9-]{0,47}$/.test(v)) invalid(key)
+  if (field.type === "catalogue" && v && v !== "builtin" && !isAbsolute(v)) invalid(key)
+  if (field.type === "workspaceRoot" && v && v !== "." && !isAbsolute(v)) invalid(key)
   if ("options" in field && !field.options.includes(v)) invalid(key)
   return v
 }
@@ -80,7 +94,16 @@ export function resolveConfig(os: Flat, env: Flat, file: Flat): Config {
           ? "file"
           : "default"
     sources[key] = source
-    values[key] = parse(key, source === "default" ? r.default : { os, dotenv: env, file }[source][key])
+    try {
+      values[key] = parse(key, source === "default" ? r.default : { os, dotenv: env, file }[source][key])
+    } catch (error) {
+      if (
+        !["agentModel", "profile", "catalogue", "prompt", "webPolicy", "workspaceRoot"].includes(r.type)
+      )
+        throw error
+      console.warn("CONFIG_INVALID", key, source)
+      values[key] = ""
+    }
   }
   return { values: values as Config["values"], sources }
 }

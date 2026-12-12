@@ -34,7 +34,7 @@ if ! command -v bun >/dev/null; then
   echo "Bun is required. See $root/README.md for setup." >&2
   exit 1
 fi
-if [[ ! -x "$root/node_modules/.bin/vite" ]]; then
+if [[ ! -x "$root/node_modules/.bin/vite" || ! -d "$root/packages/protocol/node_modules/marked" || ! -d "$root/apps/server/node_modules/@openai/agents" ]]; then
   (cd "$root" && bun install --frozen-lockfile)
 fi
 if [[ "$app" != chat && "$web" == false && ! -x "$studio" ]]; then

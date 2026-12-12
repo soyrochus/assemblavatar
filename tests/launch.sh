@@ -18,11 +18,15 @@ cleanup() {
   wait "$launcher" 2>/dev/null || true
 }
 trap cleanup EXIT
-for _ in {1..100}; do
+# Vite briefly binds the port to test availability. A client connecting to
+# that probe can delay shutdown of the probe and block the real server.
+for _ in {1..200}; do
   if ! kill -0 "$launcher" 2>/dev/null; then cat launch.log; exit 1; fi
-  if curl -fs http://localhost:5174/ >/dev/null; then break; fi
+  if grep -q "Studio is ready" launch.log; then break; fi
   sleep 0.1
 done
+if ! grep -q "Studio is ready" launch.log; then cat launch.log; exit 1; fi
+curl --max-time 5 -fsS http://localhost:5174/ >/dev/null
 curl -fsS http://127.0.0.1:17887/healthz | grep -q '"ok":true'
 curl -fsS http://localhost:5173/api/v1/capabilities | grep -q '"liveAvailable":false,"lookaheadMs":41'
 for port in 5173 5174; do

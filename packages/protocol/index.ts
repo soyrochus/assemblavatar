@@ -24,3 +24,4 @@ export const answer = z.strictObject({
   answerSdp: z.string().startsWith("v=0"),
 })
 export type Capabilities = z.infer<typeof capabilities>
+export * from "./agent"

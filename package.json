@@ -18,6 +18,8 @@
     "build": "bun scripts/build.ts",
     "build:studio": "bun scripts/studio.ts build",
     "test:unit": "bun test tests/unit",
+    "test:agent": "bun test tests/agent",
+    "test:agent:live": "bun tests/agent/live.ts",
     "test:browser": "bun run build && bun tests/browser/run.ts",
     "test:desktop": "bash tests/desktop/run.sh",
     "test:live": "bun tests/live.ts",

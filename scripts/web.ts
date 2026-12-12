@@ -25,7 +25,7 @@ export async function serve(studio = false, port = studio ? 5174 : 5173, offline
           resolve(workspace, "packages"),
           resolve(workspace, "apps/" + (studio ? "studio" : "chat")),
         ],
-        deny: ["**/.env", "**/.env.*", "**/config.toml", "**/*.pem", "**/src-tauri/**"],
+        deny: ["**/.env", "**/.env.*", "**/*.toml", "**/*.pem", "**/src-tauri/**"],
       },
       proxy:
         studio || offline

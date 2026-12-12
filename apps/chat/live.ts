@@ -9,7 +9,9 @@ type Event = {
   start_ms?: number
   end_ms?: number
 }
+import type { AgentClient } from "./agent-client"
 export class Call {
+  private channelReady = false
   private controller = new AbortController()
   private pc?: RTCPeerConnection
   private events?: RTCDataChannel
@@ -33,6 +35,7 @@ export class Call {
     private onState: (s: string) => void,
     private end: (reason: string) => void,
     private muteFailure: () => void,
+    private agent?: AgentClient,
   ) {}
   private send(type: string, event_id?: string) {
     if (this.events?.readyState === "open") this.events.send(JSON.stringify({ type, event_id }))
@@ -87,15 +90,31 @@ export class Call {
           }
         }
       })
-    const res = await fetch("/api/v1/live/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ offerSdp: pc.localDescription?.sdp, voice }),
-      signal,
-    })
+    const res = this.agent
+      ? await this.agent.offer(pc.localDescription!.sdp, voice)
+      : await fetch("/api/v1/live/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ offerSdp: pc.localDescription?.sdp, voice }),
+          signal,
+        })
     if (!res.ok) throw Error("SESSION")
     const { answerSdp } = answer.parse(await res.json())
     await pc.setRemoteDescription({ sdp: answerSdp, type: "answer" })
+  }
+  gate(open: boolean) {
+    this.channelReady = open
+    if (!open) {
+      this.setMute(true)
+      return
+    }
+    if (this.started) this.enable()
+  }
+  private enable() {
+    if (this.agent && !this.channelReady) return
+    clearTimeout(this.readyTimer)
+    this.track!.enabled = !this.muted
+    this.onState("Listening")
   }
   private event(e: Event) {
     if (this.controller.signal.aborted) return
@@ -105,9 +124,7 @@ export class Call {
     switch (e.type) {
       case "session.started":
         this.started = true
-        clearTimeout(this.readyTimer)
-        this.track!.enabled = !this.muted
-        this.onState("Listening")
+        this.enable()
         break
       case "session.closed":
       case "error":
@@ -117,7 +134,7 @@ export class Call {
       case "session.input_audio.unmuted":
         if (e.client_event_id === this.mutedId) {
           clearTimeout(this.muteTimer)
-          if (!this.muted && e.type.endsWith(".unmuted")) {
+          if ((!this.agent || this.channelReady) && !this.muted && e.type.endsWith(".unmuted")) {
             this.track!.enabled = true
             this.player.mute(false)
           }
@@ -138,6 +155,10 @@ export class Call {
     }
   }
   cue(state: string) {
+    this.agent?.activity({
+      ...(state === "Interrupted" ? {} : { user: state === "Listening" }),
+      speaker: state === "Speaking",
+    })
     clearTimeout(this.transition)
     if (state === "Interrupted") {
       clearTimeout(this.recovery)
@@ -175,6 +196,8 @@ export class Call {
       for (const e of this.pending.splice(0)) this.onCaption({ who: "avatar", line: e.delta! })
   }
   setMute(on: boolean) {
+    if (!on && this.agent && !this.channelReady) return
+    this.agent?.activity({ muted: on, user: false })
     this.muted = on
     if (this.track) this.track.enabled = false
     this.player.mute(true)
@@ -195,14 +218,17 @@ export class Call {
     clearTimeout(this.transition)
     clearTimeout(this.readyTimer)
     clearTimeout(this.muteTimer)
-    if (this.track) this.track.enabled = false
+    if (this.track) {
+      this.track.enabled = false
+      if (this.agent) this.track.stop()
+    }
     const cleanup = () => {
       this.track?.stop()
       this.pc?.close()
       this.pending = []
       this.seen.clear()
     }
-    if (this.events?.readyState !== "open") {
+    if ((this.agent?.view.attached && this.agent.view.online) || this.events?.readyState !== "open") {
       cleanup()
       return
     }

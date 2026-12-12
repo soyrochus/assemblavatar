@@ -30,6 +30,12 @@ async function browserApp(studio: boolean) {
     return
   const env = { ...process.env }
   delete env.OPENAI_API_KEY
+  delete env.OPENAI_AGENT_MODEL
+  delete env.ASSEMBLAVATAR_AGENT_PROMPT
+  delete env.ASSEMBLAVATAR_WORKSPACE_ROOT
+  delete env.ASSEMBLAVATAR_AGENT_ALLOW_WEB
+  delete env.ASSEMBLAVATAR_AGENT_PROFILES
+  delete env.ASSEMBLAVATAR_DEFAULT_AGENT
   const tab = Bun.spawn([opener, url], { env, stdout: "ignore", stderr: "ignore" })
   void tab.exited.then((code) => {
     if (code) console.warn(`Open ${url} in your browser.`)

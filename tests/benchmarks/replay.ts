@@ -90,3 +90,54 @@ console.table(
     ...processingPercent,
   })),
 )
+
+// Simulate out-of-order task completions on the control thread while a busy
+// console holds eight large answers. No audio samples enter that parser.
+import { blocks, parsePacket } from "../../packages/protocol"
+const panel = "### Launch\n\n1. Run the launcher.\n2. Choose a voice.\n\n".repeat(300)
+const pending: string[] = []
+const retained: ReturnType<typeof blocks>[] = []
+const costs: number[] = []
+let revision = 0,
+  stale = 0
+for (let n = 1; n <= 64; n++) {
+  const packet = JSON.stringify({
+    generation: 1,
+    seq: n,
+    type: "result.ready",
+    taskId: "probe",
+    revision: n,
+    payload: {
+      title: "Example",
+      outcome: "answered",
+      spokenSummary: "Launch both apps.",
+      resultId: "result_" + n,
+      panelMarkdown: panel,
+      sources: [],
+    },
+  })
+  if (n % 2) pending.push(packet)
+  else
+    for (const current of [packet, pending.shift()!]) {
+      const begin = performance.now()
+      const e = parsePacket(current)
+      if (e.type !== "result.ready") throw Error()
+      if (e.revision < revision) {
+        stale++
+        continue
+      }
+      revision = e.revision
+      retained.push(blocks(e.payload.panelMarkdown))
+      if (retained.length > 8) retained.shift()
+      costs.push(performance.now() - begin)
+    }
+}
+assert.equal(stale, 32)
+assert.equal(retained.length, 8)
+console.log(
+  "Synthetic console parsing in Bun",
+  Bun.version,
+  process.platform,
+  "· 32 results · 32 stale completions dropped · p95 ms",
+  costs.sort((a, b) => a - b)[30].toFixed(2),
+)

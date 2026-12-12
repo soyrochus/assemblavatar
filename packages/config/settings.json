@@ -1,5 +1,15 @@
 {
   "OPENAI_API_KEY": { "type": "secret", "default": "" },
+  "OPENAI_AGENT_MODEL": { "type": "agentModel", "default": "gpt-5.4-mini", "host": "server" },
+  "ASSEMBLAVATAR_AGENT_PROMPT": {
+    "type": "prompt",
+    "default": "Be clear, helpful and concise. Respond in the user’s language. Ask when a request is unclear and say when you are unsure.",
+    "host": "server"
+  },
+  "ASSEMBLAVATAR_AGENT_ALLOW_WEB": { "type": "webPolicy", "default": "true", "host": "server" },
+  "ASSEMBLAVATAR_WORKSPACE_ROOT": { "type": "workspaceRoot", "default": ".", "host": "server" },
+  "ASSEMBLAVATAR_AGENT_PROFILES": { "type": "catalogue", "default": "builtin", "host": "server" },
+  "ASSEMBLAVATAR_DEFAULT_AGENT": { "type": "profile", "default": "", "host": "server" },
   "OPENAI_LIVE_MODEL": { "type": "id", "default": "gpt-live-1.1", "host": "server" },
   "OPENAI_LIVE_VOICE": { "type": "id", "default": "marin", "host": "server" },
   "OPENAI_IMAGE_MODEL": { "type": "optionalId", "default": "gpt-image-2.5-sunburst", "host": "studio" },

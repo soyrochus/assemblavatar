@@ -27,13 +27,25 @@ for (const source of ["os", "dotenv"]) {
   if (r.status !== 0 || r.stdout.toString().trim() !== source + " true")
     throw Error("Launch precedence failed: " + source)
 }
+const agentModel = "agent-model-" + crypto.randomUUID()
+const catalogue = "/private/" + crypto.randomUUID() + "/agents.toml"
+const suggestion = "agent-" + crypto.randomUUID()
 const build = spawnSync(process.execPath, ["run", "build"], {
-  env: { ...process.env, OPENAI_API_KEY: key },
+  env: {
+    ...process.env,
+    OPENAI_API_KEY: key,
+    OPENAI_AGENT_MODEL: agentModel,
+    ASSEMBLAVATAR_AGENT_PROMPT: key,
+    ASSEMBLAVATAR_AGENT_PROFILES: catalogue,
+    ASSEMBLAVATAR_WORKSPACE_ROOT: "/srv/" + key,
+    ASSEMBLAVATAR_DEFAULT_AGENT: suggestion,
+  },
 })
 if (build.status !== 0) throw Error("Canary build failed")
 for (const folder of ["apps/chat/dist", "apps/studio/dist"]) {
   for await (const file of new Bun.Glob("**/*").scan({ cwd: folder, onlyFiles: true })) {
-    if (Buffer.from(await Bun.file(join(folder, file)).arrayBuffer()).includes(key))
+    const bytes = Buffer.from(await Bun.file(join(folder, file)).arrayBuffer())
+    if ([key, agentModel, catalogue, suggestion].some((v) => bytes.includes(v)))
       throw Error("Unexpected canary in " + file)
   }
 }

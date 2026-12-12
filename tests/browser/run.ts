@@ -1,3 +1,4 @@
+import { agentTest } from "./agent"
 import { testPortrait } from "./portrait"
 import { voiceTest } from "./peer"
 import { chromium, type Page } from "playwright"
@@ -129,6 +130,7 @@ try {
     "Fresh offline import, invalid archive, mobile viewport, demo interruption, captions and teardown passed",
   )
   await voiceTest(c)
+  await agentTest(c)
   await testPortrait(browser, observe, studio.url.toString(), chat.url.toString())
   assert.deepEqual(errors, [])
 } finally {

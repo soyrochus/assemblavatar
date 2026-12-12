@@ -26,10 +26,14 @@ import {
 import { decode, MAX_ARCHIVE, type Avatar } from "@av/avatar-format"
 import { type Viewer, Stage, Header, Modal, Credits, message } from "@av/ui"
 import { Player, clips, type Cue } from "@av/audio"
-import { capabilities, type Capabilities, type LiveVoice } from "@av/protocol"
+import { voiceName, capabilities, type Capabilities, type LiveVoice } from "@av/protocol"
 import { Call, type Caption } from "./live"
 import { useVoicePreference, VoicePicker } from "./voice"
 import { useVoicePreview } from "./preview"
+import { AgentClient, discover, type View } from "./agent-client"
+import { Console, Example } from "./console"
+import { AgentPicker, Disclosure, initialPreferences } from "./agent-settings"
+import type { AgentSetup, SessionMode, Command } from "@av/protocol"
 import "./chat.css"
 function Chat() {
   const [avatar, show] = useState<Avatar>(),
@@ -56,7 +60,48 @@ function Chat() {
     log = useRef<HTMLDivElement>(null)
   const playing = active !== null
   const sample = useVoicePreview(view, voice.selected ?? cap.defaultVoice, volume, cap.lookaheadMs)
+  const agent = useRef<AgentClient | null>(null)
+  const [settingsData, configureAgent] = useState<AgentSetup>()
+  const [preferences, edit] = useState(initialPreferences)
+  const [conversation, display] = useState<View>()
+  const [open, expand] = useState(true),
+    [unread, count] = useState(0)
+  const expanded = useRef(true)
+  const selected = preferences.enabled ? settingsData?.agent : null
+  function prepare(mode: SessionMode) {
+    if (agent.current || !selected || playing) return
+    sample.stop()
+    fail("")
+    latest.current++
+    count(0)
+    expand((expanded.current = window.innerWidth > 850 || mode === "text"))
+    const client = new AgentClient(
+      mode,
+      (next, received) => {
+        if (agent.current !== client) return
+        display(next)
+        if (!next.cards.length) count(0)
+        if (received && !expanded.current) count((n) => n + 1)
+      },
+      (reason) => {
+        if (agent.current === client) end(reason)
+      },
+      (ok) => {
+        if (agent.current !== client) return
+        call.current?.gate(ok)
+        if (!ok && call.current) mute(true)
+      },
+    )
+    agent.current = client
+    display(client.view)
+    void client.start(preferences)
+  }
+  const send = useRef((c: Command) => agent.current?.command(c) ?? Promise.resolve(false)).current
   function end(reason = "") {
+    agent.current?.end()
+    agent.current = null
+    display(undefined)
+
     sample.stop()
     player.current?.dispose()
     player.current = null
@@ -71,7 +116,7 @@ function Chat() {
     fail(reason)
   }
   async function load(file?: File) {
-    if (player.current) return
+    if (player.current || agent.current) return
     sample.stop()
     const id = ++latest.current
     try {
@@ -99,7 +144,18 @@ function Chat() {
   useEffect(() => {
     void load()
     settings()
-    return () => end()
+    void discover()
+      .then((data) => {
+        configureAgent(data)
+        edit({ ...initialPreferences, enabled: data.selectAgent, prompt: data.defaultPrompt })
+      })
+      .catch(() => {})
+    const leave = () => end()
+    window.addEventListener("pagehide", leave)
+    return () => {
+      window.removeEventListener("pagehide", leave)
+      end()
+    }
   }, [])
   useEffect(() => {
     if (!playing) return
@@ -108,12 +164,7 @@ function Chat() {
       if (p && p.duration) tick(p.elapsed / p.duration)
       call.current?.flush()
     }, 75)
-    const stop = () => end()
-    window.addEventListener("pagehide", stop)
-    return () => {
-      clearInterval(id)
-      window.removeEventListener("pagehide", stop)
-    }
+    return () => clearInterval(id)
   }, [playing])
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight })
@@ -123,6 +174,7 @@ function Chat() {
     if (!rt || !ready || (live && !cap.liveAvailable)) return
     latest.current++
     end()
+    if (index < 0 && selected) prepare("live")
     activate(index)
     const override = cap.defaultVoice === undefined ? undefined : voice.selected
     if (index < 0) setCurrentVoice(override ?? cap.defaultVoice ?? null)
@@ -146,6 +198,8 @@ function Chat() {
         if (p.closed) return
         p.setVolume(volume)
         if (index < 0) {
+          // Initialize audio on the click, and open the mic only once the agent is connected.
+          if (agent.current && (!(await agent.current.ready) || p.closed)) return
           const session = (call.current = new Call(
             p,
             (c) =>
@@ -163,6 +217,7 @@ function Chat() {
               mute(true)
               fail("Could not resume input. Please try again.")
             },
+            agent.current ?? undefined,
           ))
           await session.start(override)
         } else await p.play(index)
@@ -198,6 +253,15 @@ function Chat() {
   const voicePicker = (
     <VoicePicker cap={cap} current={currentVoice} sample={sample} ready={ready && !playing} {...voice} />
   )
+  const picker = settingsData?.agent ? (
+    <AgentPicker
+      setup={settingsData}
+      value={preferences}
+      update={edit}
+      disabled={playing || !!conversation}
+    />
+  ) : null
+  const textOnly = conversation?.mode === "text"
   return (
     <>
       <Header title="Avatar Chat">
@@ -213,7 +277,11 @@ function Chat() {
             e.target.value = ""
           }}
         />
-        <button className="btn" disabled={playing} onClick={() => input.current?.click()}>
+        <button
+          className="btn"
+          disabled={playing || !!conversation}
+          onClick={() => input.current?.click()}
+        >
           <FileUp size={17} />
           Load avatar
         </button>
@@ -237,7 +305,7 @@ function Chat() {
             </button>
           </div>
         )}
-        <div className="layout">
+        <div className={"layout" + (conversation ? (open ? " with-console" : " collapsed") : "")}>
           {avatar ? (
             <Stage
               ref={view}
@@ -262,11 +330,13 @@ function Chat() {
                 </button>
               </div>
               {cc && caption && <div className="subtitles">{caption.slice(-155)}</div>}
-              <div className="toolbar">
+              <div className="toolbar" hidden={textOnly}>
                 {live ? (
                   <button
                     className="round"
-                    disabled={!playing || status === "Connecting"}
+                    disabled={
+                      !playing || status === "Connecting" || (!!conversation && !conversation.online)
+                    }
                     aria-label={muted ? "Unmute" : "Mute"}
                     aria-pressed={muted}
                     onClick={() => {
@@ -287,7 +357,12 @@ function Chat() {
                 )}
                 <button
                   className={"pill " + (playing ? "stop" : "")}
-                  disabled={!playing && (!ready || (live && !cap.liveAvailable))}
+                  disabled={
+                    !playing &&
+                    (!ready ||
+                      (live && !cap.liveAvailable) ||
+                      (!!conversation && (!conversation.ready || !conversation.online)))
+                  }
                   onClick={() => (playing ? end() : start(live ? -1 : 0))}
                 >
                   {playing ? (
@@ -316,12 +391,13 @@ function Chat() {
                 <button
                   className="interrupt glass"
                   onClick={() => {
+                    if (conversation) void send({ type: "speech.stop" })
                     player.current?.interrupt()
                     statusOf("Listening")
                   }}
                 >
                   <Pause size={15} />
-                  Interrupt
+                  {conversation ? "Stop speaking" : "Interrupt"}
                 </button>
               )}
             </Stage>
@@ -336,86 +412,134 @@ function Chat() {
               )}
             </div>
           )}
-          <section className="side">
-            <div className="row">
-              <h2>
-                <MessageCircle size={21} />
-                Conversation
-              </h2>
-            </div>
-            <div className="seg">
-              {["Demo", "Live call"].map((s, i) => (
-                <button
-                  key={s}
-                  onClick={() => {
-                    end()
-                    toggle(!!i)
-                    if (i) settings()
-                  }}
-                  aria-pressed={live === !!i}
-                >
-                  {i ? <Mic size={16} /> : <Play size={16} />} {s}
-                </button>
-              ))}
-            </div>
-            {!live ? (
-              <div className="choices">
-                <h3>Try a question</h3>
-                <p>Choose a prompt to hear {avatar?.name ?? "the avatar"} respond.</p>
-                {clips.slice(0, 3).map((clip, i) => (
+          {conversation && selected ? (
+            <Console
+              profile={selected}
+              view={conversation}
+              send={send}
+              open={open}
+              unread={unread}
+              calling={playing}
+              end={() => end()}
+              interrupt={() => {
+                if (status === "Speaking") player.current?.interrupt()
+              }}
+              toggle={() => {
+                expand((expanded.current = !open))
+                count(0)
+              }}
+            />
+          ) : (
+            <section className={"side" + (selected && live ? " agent-setup" : "")}>
+              <div className="row">
+                <h2>
+                  <MessageCircle size={21} />
+                  Conversation
+                </h2>
+              </div>
+              <div className="seg">
+                {["Demo", "Live call"].map((s, i) => (
                   <button
-                    className={"question " + (i === active ? "selected" : "")}
-                    key={clip.question}
-                    disabled={!ready}
-                    onClick={() => (active === i ? end() : start(i))}
+                    key={s}
+                    onClick={() => {
+                      end()
+                      toggle(!!i)
+                      if (i) settings()
+                    }}
+                    aria-pressed={live === !!i}
                   >
-                    {i === active ? <AudioLines size={18} /> : <span>0{i + 1}</span>}
-                    {clip.question}
-                    {i === active ? <Square size={15} /> : <ArrowUpRight size={17} />}
-                    <b style={{ width: active === i ? 100 * progress + "%" : 0 }} />
+                    {i ? <Mic size={16} /> : <Play size={16} />} {s}
                   </button>
                 ))}
-                {current && <p className="answer">{caption}</p>}
               </div>
-            ) : (
-              <div className="choices">
-                <h3>
-                  {playing ? "Voice session" : cap.liveAvailable ? "Ready to call" : "Set up live calls"}
-                </h3>
-                <p>Microphone audio goes directly to OpenAI. Your avatar stays on this device.</p>
-                {voicePicker}
-                {!cap.liveAvailable ? (
-                  <>
-                    <p>Start the Bun broker with an OpenAI key to enable GPT-Live.</p>
-                    <button className="link" onClick={() => dialog("Voice setup")}>
-                      Connection details <ChevronRight size={16} />
+              {!live ? (
+                <div className="choices">
+                  <h3>Try a question</h3>
+                  <p>Choose a prompt to hear {avatar?.name ?? "the avatar"} respond.</p>
+                  {clips.slice(0, 3).map((clip, i) => (
+                    <button
+                      className={"question " + (i === active ? "selected" : "")}
+                      key={clip.question}
+                      disabled={!ready}
+                      onClick={() => (active === i ? end() : start(i))}
+                    >
+                      {i === active ? <AudioLines size={18} /> : <span>0{i + 1}</span>}
+                      {clip.question}
+                      {i === active ? <Square size={15} /> : <ArrowUpRight size={17} />}
+                      <b style={{ width: active === i ? 100 * progress + "%" : 0 }} />
                     </button>
-                  </>
-                ) : null}
-                <div ref={log} className="transcript">
-                  {cc &&
-                    history.map((item, i) => (
-                      <p key={i}>
-                        <strong>{item.who === "user" ? "You" : avatar?.name}</strong> {item.line}
-                      </p>
-                    ))}
+                  ))}
+                  {current && <p className="answer">{caption}</p>}
+                  <Example />
                 </div>
+              ) : selected ? (
+                <>
+                  <div className="choices options">
+                    {picker}
+                    <details
+                      className="voice-details"
+                      onToggle={(e) => {
+                        if (!e.currentTarget.open) sample.stop()
+                      }}
+                    >
+                      <summary>
+                        Voice ·{" "}
+                        {voice.selected
+                          ? voiceName(voice.selected)
+                          : cap.defaultVoice
+                            ? "Default · " + voiceName(cap.defaultVoice)
+                            : "Default"}
+                      </summary>
+                      {voicePicker}
+                    </details>
+                  </div>
+                  <Disclosure ask={() => prepare("text")} />
+                </>
+              ) : (
+                <div className="choices">
+                  <h3>
+                    {playing
+                      ? "Voice session"
+                      : cap.liveAvailable
+                        ? "Ready to call"
+                        : "Set up live calls"}
+                  </h3>
+                  <p>Microphone audio goes directly to OpenAI. Your avatar stays on this device.</p>
+                  {voicePicker}
+                  {picker}
+                  {!cap.liveAvailable ? (
+                    <>
+                      <p>Start the Bun broker with an OpenAI key to enable GPT-Live.</p>
+                      <button className="link" onClick={() => dialog("Voice setup")}>
+                        Connection details <ChevronRight size={16} />
+                      </button>
+                    </>
+                  ) : null}
+                  <div ref={log} className="transcript">
+                    {cc &&
+                      history.map((item, i) => (
+                        <p key={i}>
+                          <strong>{item.who === "user" ? "You" : avatar?.name}</strong> {item.line}
+                        </p>
+                      ))}
+                  </div>
+                </div>
+              )}
+              <div className="volume">
+                <Volume2 size={18} />
+                <input
+                  aria-label="Volume"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  value={volume}
+                  onChange={(e) => changeVolume(+e.target.value)}
+                />
+                <output>{Math.round(volume * 100)}%</output>
               </div>
-            )}
-            <div className="volume">
-              <Volume2 size={18} />
-              <input
-                aria-label="Volume"
-                type="range"
-                min="0"
-                max="1"
-                step=".01"
-                value={volume}
-                onChange={(e) => changeVolume(+e.target.value)}
-              />
-              <output>{Math.round(volume * 100)}%</output>
-            </div>
-          </section>
+            </section>
+          )}
         </div>
         <footer>
           <span>
@@ -438,6 +562,9 @@ function Chat() {
           {modal === "Settings" ? (
             <>
               {voicePicker}
+              {picker ?? (
+                <p>Agents need a local broker with an OpenAI key and an enabled agent model.</p>
+              )}
               {!live && <p className="demo-voice">The demo uses prerecorded audio.</p>}
               <label className="check">
                 <input type="checkbox" checked={fixed} onChange={(e) => freeze(e.target.checked)} />
@@ -494,7 +621,7 @@ function Chat() {
                 <Credits avatar={avatar} />
                 <button
                   className="btn"
-                  disabled={playing}
+                  disabled={playing || !!conversation}
                   onClick={() => {
                     void load()
                     dialog("")
