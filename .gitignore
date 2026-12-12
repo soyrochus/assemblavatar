@@ -6,6 +6,7 @@ dist/
 !.env.example
 config.toml
 *.avatar
+!avatars/soyrochus.avatar
 *.avproject
 *.log
 apps/studio/src-tauri/gen/
