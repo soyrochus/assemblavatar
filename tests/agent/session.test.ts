@@ -314,6 +314,8 @@ test("only trusted local clients can browse a server root, one directory at a ti
     await mkdir(root + "/localfixture")
     await writeFile(root + "/manual/document.txt", "sensitive contents")
     await writeFile(root + "/.env", "secret")
+    for (const suffix of ["", "-journal", "-wal", "-shm"])
+      await writeFile(root + "/history.sqlite" + suffix, "test")
     await symlink(root, root + "/linked")
     expect((await post(".", "https://invalid.org")).status).toBe(403)
     expect((await post("..")).status).toBe(400)
@@ -392,6 +394,95 @@ test("live failures use a safe notice gated by the right receipt, activity and s
     await s.command({ type: "turn.submit", text: "new question" })
     await s.command(stale)
     expect(f.sent).toHaveLength(1)
+  } finally {
+    f.close()
+  }
+})
+
+test("non-delegated transcript drafts settle in time order once and clear invalidates pending fragments", async () => {
+  const f = fixture()
+  try {
+    const s = await f.start("live")
+    const page = async () => (await s.request("history", {})).json()
+    const user = {
+      type: "session.input_transcript.delta",
+      event_id: "b",
+      start_ms: 20,
+      end_ms: 40,
+      delta: "there",
+    }
+    f.event(user)
+    f.event({ ...user, event_id: "a", start_ms: 0, end_ms: 20, delta: "Hi " })
+    f.event(user)
+    await s.until("history.changed")
+    expect((await page()).draft).toEqual({ kind: "user", text: "Hi there" })
+    f.event({
+      ...user,
+      type: "session.output_transcript.delta",
+      event_id: "c",
+      start_ms: 50,
+      end_ms: 200,
+      delta: "Good morning",
+    })
+    await Bun.sleep(700)
+    expect(await page()).toMatchObject({
+      last: 2,
+      entries: [
+        { kind: "user", text: "Hi there" },
+        { kind: "avatar", text: "Good morning" },
+      ],
+    })
+    expect(f.jobs).toHaveLength(0)
+    f.event({ ...user, event_id: "pending" })
+    await s.command({ type: "results.clear" })
+    await Bun.sleep(700)
+    expect(await page()).toEqual({ last: 0, entries: [] })
+    expect(f.sent).toHaveLength(0)
+  } finally {
+    f.close()
+  }
+})
+
+test("earlier report remains selectable after context eviction, compact snapshot and clear", async () => {
+  const f = fixture()
+  try {
+    const s = await f.start()
+    let first = ""
+    for (let i = 1; i <= 10; i++) {
+      await s.command({ type: "turn.submit", text: "question " + i })
+      const ready = await s.until("result.ready")
+      if (ready.type !== "result.ready") throw Error()
+      first ||= ready.payload.resultId
+      expect(ready.payload).not.toHaveProperty("panelMarkdown")
+    }
+    const page = await (await s.request("history", {})).json()
+    expect(page.entries.length).toBe(20)
+    expect(JSON.stringify(page)).not.toContain("Full instructions")
+    expect((await (await s.request("result", { resultId: first })).json()).panelMarkdown).toContain(
+      "Full instructions",
+    )
+    expect(f.jobs).toHaveLength(10)
+    await s.command({ type: "turn.submit", text: "about that one", previousResultId: first })
+    await s.receipt()
+    expect(f.jobs.at(-1)?.previous?.resultId).toBe(first)
+    expect(f.jobs.at(-1)?.history.length).toBe(8)
+    expect(f.jobs.at(-1)?.earlierSummaries?.length).toBe(2)
+    await s.reader.cancel()
+    const replay = (await s.request("events", { generation: 99, after: 0 })).body!.getReader()
+    const updates = []
+    for (;;) {
+      const packet = parsePacket(new TextDecoder().decode((await replay.read()).value))
+      if (packet.type === "snapshot.end") break
+      if (packet.type === "snapshot.item") updates.push(packet.payload)
+    }
+    expect(updates.filter((e) => e.type === "result.ready")).toHaveLength(1)
+    expect(JSON.stringify(updates)).not.toContain("Full instructions")
+    expect(updates).toContainEqual({ type: "history.changed", payload: { last: 22, spoken: false } })
+    await s.command({ type: "results.clear" })
+    expect((await s.request("result", { resultId: first })).status).toBe(404)
+    await s.command({ type: "turn.submit", text: "restart" })
+    expect(f.jobs.at(-1)?.history).toEqual([])
+    expect(f.jobs.at(-1)?.earlierSummaries).toEqual([])
   } finally {
     f.close()
   }

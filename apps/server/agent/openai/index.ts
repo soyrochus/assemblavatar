@@ -213,6 +213,7 @@ export function adapter(v: Config["values"], http?: Transport, github?: Transpor
           ...(sandbox ? { sandbox: { session: sandbox.project } } : {}),
         }
         const input = JSON.stringify({
+          earlierSummaries: job.earlierSummaries,
           history: job.history,
           recentTranscript: job.conversation,
           previous: job.previous,

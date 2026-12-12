@@ -1,5 +1,7 @@
 import {
   blocks,
+  resultHeader,
+  type HistoryRequest,
   failureNotice,
   type AgentCommand,
   type Approval,
@@ -11,6 +13,8 @@ import {
 import { Events } from "./events"
 import { code, Failure, type Harness, type Prepare } from "./harness"
 import { describe, type Profile } from "./profiles"
+import { Transcript } from "./transcript"
+import type { Conversation } from "./history"
 import { Voice } from "./voice"
 
 type Run = TaskKey & {
@@ -55,6 +59,46 @@ export class Session {
   private commands = new Map<string, string>()
   private active?: Run
   private results: Card[] = []
+  private summaries: string[] = []
+  private terminal?: Update
+  private transcript = new Transcript(
+    () => this.changed(),
+    (kind, text) => this.record(kind, text),
+  )
+  private storageFailed = false
+  // A failed commit must never announce an unavailable report or leave a
+  // timer, model request or live socket running after the store has failed.
+  private store(write: () => void) {
+    if (this.storageFailed) return false
+    try {
+      write()
+      return true
+    } catch {
+      this.storageFailed = true
+      this.end("HISTORY_UNAVAILABLE")
+      return false
+    }
+  }
+  private changeEvent(spoken = false): Update {
+    return { type: "history.changed", payload: { last: this.history.last, spoken } }
+  }
+  private changed(spoken = false) {
+    this.store(() => this.events.emit(this.changeEvent(spoken)))
+  }
+  page(request: HistoryRequest) {
+    return {
+      ...this.history.page(request),
+      draft: request.before === undefined ? this.transcript.draft : undefined,
+    }
+  }
+  result(id: string) {
+    return this.history.result(id)
+  }
+  private record(kind: "typed" | "notice" | "activity" | "user" | "avatar", text: string) {
+    const spoken = kind === "user" || kind === "avatar"
+    if (!spoken) this.transcript.flush()
+    if (this.store(() => this.history.append(kind, text))) this.changed(spoken)
+  }
   private delivery?: Delivery
   private expiry?: ReturnType<typeof setTimeout>
   private tasks = 0
@@ -68,12 +112,14 @@ export class Session {
     readonly profile: Profile,
     readonly mode: SessionMode,
     prepare: Prepare,
+    private history: Conversation,
     private limited: () => boolean,
     private release: (reason: string) => void,
   ) {
     this.events.emit({ type: "session.preparing", payload: {} })
     if (mode === "live")
       this.voice = new Voice({
+        transcript: (part) => this.transcript.add(part),
         healthy: () => this.events.connected,
         rejected: (id) => {
           if (this.delivery?.sent === id) this.skip()
@@ -120,16 +166,15 @@ export class Session {
     const response = this.events.open(after, generation, () => {
       const snapshot: Update[] = [this.state()]
       if (this.voice?.attached) snapshot.push({ type: "live.attached", payload: {} })
-      for (const c of this.results)
-        snapshot.push(
-          { type: "task.started", ...c.key, payload: { text: c.question } },
-          { type: "result.ready", ...c.key, payload: c.result },
-        )
+      snapshot.push(this.changeEvent())
+      if (this.terminal && "taskId" in this.terminal) {
+        snapshot.push({ type: "task.started", ...key(this.terminal), payload: {} }, this.terminal)
+      }
       if (this.active) {
         snapshot.push({
           type: "task.started",
           ...key(this.active),
-          payload: { text: this.active.question },
+          payload: {},
         })
         if (this.active.status.type !== "task.started") snapshot.push(this.active.status)
       }
@@ -194,9 +239,19 @@ export class Session {
     run.abort.abort()
     run.approval?.resolve(false)
     if (reason === "task.failed") {
-      this.events.emit({ type: reason, ...key(run), payload: { code: failure } })
+      this.record("notice", failureNotice(failure))
+      if (this.storageFailed) return
+      this.terminal = { type: reason, ...key(run), payload: { code: failure } }
+      this.events.emit(this.terminal)
       this.queue(run, failureNotice(failure), true)
-    } else this.events.emit({ type: reason, ...key(run), payload: {} })
+    } else {
+      this.record("notice", reason === "task.cancelled" ? "Task cancelled." : "Request replaced.")
+      this.terminal =
+        reason === "task.cancelled"
+          ? { type: "task.cancelled", ...key(run), payload: {} }
+          : { type: "task.superseded", ...key(run), payload: {} }
+      this.events.emit(this.terminal)
+    }
   }
   private start(
     question: string,
@@ -227,8 +282,13 @@ export class Session {
     const status: Update = {
       type: "task.started",
       ...task,
-      payload: { text: question.slice(0, 4000), commandId },
+      payload: { commandId },
     }
+    this.terminal = undefined
+    this.transcript.flush()
+    if (section && previous) this.record("activity", "Section explanation requested · " + previous.title)
+    else if (!delegation) this.record("typed", question.slice(0, 4000))
+    if (this.abort.signal.aborted) return
     this.events.emit(status)
     const run: Run = {
       ...task,
@@ -253,7 +313,9 @@ export class Session {
   }
   private async execute(run: Run, previous?: VerifiedResult, section?: string) {
     const task = key(run)
+    let reading = false
     const history = this.results.map((c) => ({ question: c.question, answer: c.result.panelMarkdown }))
+
     while (Buffer.byteLength(JSON.stringify(history)) > 32768) history.shift()
     let remaining = 45000,
       start = Date.now()
@@ -272,9 +334,16 @@ export class Session {
         conversation: run.delegation ? this.voice?.context() : undefined,
         signal: run.abort.signal,
         history,
+        earlierSummaries: this.summaries.slice(),
         previous,
         section,
-        progress: (stage) => update({ type: "task.progress", ...task, payload: { stage } }),
+        progress: (stage) => {
+          if (stage === "reading" && !reading && this.active === run) {
+            reading = true
+            this.record("activity", "Reading workspace")
+          }
+          update({ type: "task.progress", ...task, payload: { stage } })
+        },
         approve: async (action, target, digest) => {
           run.abort.signal.throwIfAborted()
           if (run.approval) throw new Failure("ACCESS_DENIED")
@@ -300,12 +369,23 @@ export class Session {
         },
       })
       if (this.active !== run) return
+      this.transcript.flush()
+      if (result.web?.length) this.record("activity", "Verified web sources · " + result.web.length)
+      if (!this.store(() => this.history.save(result))) return
       const card = { key: task, question: run.question, result }
       this.results.push(card)
-      while (this.results.length > 8 || Buffer.byteLength(JSON.stringify(this.results)) > 262144)
-        this.results.shift()
+      while (
+        this.results.length > 8 ||
+        (this.results.length > 1 && Buffer.byteLength(JSON.stringify(this.results)) > 32768)
+      ) {
+        const old = this.results.shift()!.result
+        this.summaries.push((old.title + " · " + (old.spokenSummary ?? "")).slice(0, 256))
+        while (Buffer.byteLength(JSON.stringify(this.summaries)) > 2048) this.summaries.shift()
+      }
       this.active = undefined
-      this.events.emit({ type: "result.ready", ...task, payload: result })
+      this.terminal = { type: "result.ready", ...task, payload: resultHeader(result) }
+      this.events.emit(this.terminal)
+      this.changed()
       this.queue(run, result.spokenSummary ?? "The written response is available in the console.")
     } catch (e) {
       if (this.active === run) this.finish("task.failed", code(e, "MODEL_UNAVAILABLE"))
@@ -322,22 +402,22 @@ export class Session {
     switch (c.type) {
       case "turn.submit": {
         if (!this.events.connected) return 409
-        const previous = this.results.find((r) => r.result.resultId === c.previousResultId)
+        const previous = c.previousResultId ? this.result(c.previousResultId) : undefined
         if (c.previousResultId && !previous) return 410
-        this.start(c.text, null, c.commandId, previous?.result)
+        this.start(c.text, null, c.commandId, previous)
         break
       }
       case "result.explain": {
         if (!this.voice?.attached || !this.events.connected) return 422
-        const card = this.results.find((r) => r.result.resultId === c.resultId)
+        const card = this.result(c.resultId)
         if (!card) return 410
-        const block = blocks(card.result.panelMarkdown)[c.section]
+        const block = blocks(card.panelMarkdown)[c.section]
         if (!block) return 422
         this.start(
-          "Explain section " + (c.section + 1) + " of “" + card.result.title + "” in my language.",
+          "Explain section " + (c.section + 1) + " of “" + card.title + "” in my language.",
           null,
           c.commandId,
-          card.result,
+          card,
           block.raw,
         )
         break
@@ -410,6 +490,7 @@ export class Session {
         break
       case "results.clear":
         this.reset()
+        if (!this.store(() => this.history.clear())) return 409
         this.events.clear()
         break
     }
@@ -418,10 +499,13 @@ export class Session {
     return 202
   }
   private reset() {
+    this.transcript.clear()
     this.finish("task.cancelled")
     this.skip()
     this.voice?.clear()
     this.results = []
+    this.summaries = []
+    this.terminal = undefined
   }
   private async dispose(h: Harness) {
     try {
@@ -436,7 +520,13 @@ export class Session {
     clearTimeout(this.lifetime)
     clearInterval(this.idleTimer)
     clearTimeout(this.preparation)
+    this.transcript.flush()
     this.reset()
+    try {
+      this.history.end()
+    } catch {
+      console.warn("Could not finalize local conversation history.")
+    }
     this.events.emit({ type: "session.closed", payload: { code: reason } })
     this.events.close()
     this.release(reason)

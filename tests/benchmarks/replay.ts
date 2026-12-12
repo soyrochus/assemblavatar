@@ -92,7 +92,7 @@ console.table(
 )
 
 // Simulate out-of-order task completions on the control thread while a busy
-// console holds eight large answers. No audio samples enter that parser.
+// console opens each large answer in turn. No audio samples enter that parser.
 import { blocks, parsePacket } from "../../packages/protocol"
 const panel = "### Launch\n\n1. Run the launcher.\n2. Choose a voice.\n\n".repeat(300)
 const pending: string[] = []
@@ -112,8 +112,8 @@ for (let n = 1; n <= 64; n++) {
       outcome: "answered",
       spokenSummary: "Launch both apps.",
       resultId: "result_" + n,
-      panelMarkdown: panel,
-      sources: [],
+      webCount: 0,
+      sourceCount: 0,
     },
   })
   if (n % 2) pending.push(packet)
@@ -127,13 +127,13 @@ for (let n = 1; n <= 64; n++) {
         continue
       }
       revision = e.revision
-      retained.push(blocks(e.payload.panelMarkdown))
-      if (retained.length > 8) retained.shift()
+      retained.push(blocks(panel))
+      if (retained.length > 1) retained.shift()
       costs.push(performance.now() - begin)
     }
 }
 assert.equal(stale, 32)
-assert.equal(retained.length, 8)
+assert.equal(retained.length, 1)
 console.log(
   "Synthetic console parsing in Bun",
   Bun.version,

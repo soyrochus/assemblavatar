@@ -70,10 +70,8 @@ test("NDJSON framing accepts split UTF-8 and multiple events, rejects overlong l
   const first = JSON.stringify({
     generation: 1,
     seq: 1,
-    type: "task.started",
-    taskId: "a",
-    revision: 1,
-    payload: { text: "Hello 🌍" },
+    type: "session.ready",
+    payload: { scopeLabel: "Hello 🌍", revision: "example" },
   })
   const second = JSON.stringify({ generation: 1, seq: 2, type: "heartbeat", payload: {} })
   const buffer = Buffer.from(first + "\n" + second + "\n")

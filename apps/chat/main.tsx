@@ -67,6 +67,7 @@ function Chat() {
   const [open, expand] = useState(true),
     [unread, count] = useState(0)
   const expanded = useRef(true)
+  const generation = useRef(0)
   const selected = preferences.enabled ? settingsData?.agent : null
   function prepare(mode: SessionMode) {
     if (agent.current || !selected || playing) return
@@ -74,13 +75,18 @@ function Chat() {
     fail("")
     latest.current++
     count(0)
+    generation.current = 0
     expand((expanded.current = window.innerWidth > 850 || mode === "text"))
     const client = new AgentClient(
       mode,
       (next, received) => {
         if (agent.current !== client) return
         display(next)
-        if (!next.cards.length) count(0)
+        if (next.epoch !== generation.current) {
+          generation.current = next.epoch
+          transcribe([])
+        }
+        if (!next.latest && !next.card) count(0)
         if (received && !expanded.current) count((n) => n + 1)
       },
       (reason) => {
@@ -205,6 +211,8 @@ function Chat() {
             (c) =>
               transcribe((prev) => {
                 const last = prev.at(-1)
+                if (agent.current)
+                  return [{ ...c, line: ((last?.who === c.who ? last.line : "") + c.line).slice(-2000) }]
                 return last?.who === c.who
                   ? [...prev.slice(-29, -1), { ...last, line: (last.line + c.line).slice(-2000) }]
                   : [...prev.slice(-29), c]
@@ -416,6 +424,7 @@ function Chat() {
             <Console
               profile={selected}
               view={conversation}
+              reader={agent.current!.history}
               send={send}
               open={open}
               unread={unread}

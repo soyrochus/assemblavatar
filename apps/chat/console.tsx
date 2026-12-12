@@ -1,205 +1,13 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react"
-import { PanelRight, Send, Copy, BookOpen } from "lucide-react"
-import {
-  blocks,
-  type Command,
-  type PublicProfile,
-  type WebReference,
-  type VerifiedResult,
-} from "@av/protocol"
-import type { View } from "./agent-client"
-
-type Token = ReturnType<typeof blocks>[number]
-function tokens(items: Token[], web: WebReference[] = [], depth = 0): ReactNode {
-  if (depth > 12) return items.map((x) => x.raw).join("")
-  return items.map((t, i) => {
-    const sub = (children: Token[]) => tokens(children, web, depth + 1)
-    const inner = () =>
-      "tokens" in t && t.tokens ? sub(t.tokens) : "text" in t ? String(t.text) : t.raw
-    switch (t.type) {
-      case "space":
-        return null
-      case "br":
-        return <br key={i} />
-      case "paragraph":
-        return <p key={i}>{inner()}</p>
-      case "heading":
-        return <h4 key={i}>{inner()}</h4>
-      case "strong":
-        return <strong key={i}>{inner()}</strong>
-      case "em":
-        return <em key={i}>{inner()}</em>
-      case "codespan":
-        return <code key={i}>{t.text}</code>
-      case "code":
-        return <Code key={i} text={t.text} />
-      case "list": {
-        const Tag = t.ordered ? "ol" : "ul"
-        return (
-          <Tag key={i}>
-            {t.items.map((item: { tokens: Token[] }, j: number) => (
-              <li key={j}>{sub(item.tokens)}</li>
-            ))}
-          </Tag>
-        )
-      }
-      case "table":
-        return (
-          <div className="table-scroll" key={i}>
-            <table>
-              <thead>
-                <tr>
-                  {t.header.map((cell: { tokens: Token[] }, j: number) => (
-                    <th key={j}>{sub(cell.tokens)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {t.rows.map((row: { tokens: Token[] }[], j: number) => (
-                  <tr key={j}>
-                    {row.map((cell, k) => (
-                      <td key={k}>{sub(cell.tokens)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      case "link": {
-        const ref = web.find((r) => r.url === t.href)
-        return ref ? (
-          <a
-            className="web-source"
-            key={i}
-            href={ref.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            referrerPolicy="no-referrer"
-            title={ref.title}
-          >
-            {new URL(ref.url).hostname}
-          </a>
-        ) : (
-          <span key={i}>{t.raw}</span>
-        )
-      }
-      case "text":
-        return <span key={i}>{inner()}</span>
-      default:
-        return <span key={i}>{t.raw}</span>
-    }
-  })
-}
-function Code({ text }: { text: string }) {
-  const [label, set] = useState("Copy")
-  return (
-    <div className="snippet">
-      <button
-        className="link"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(text)
-            set("Copied")
-          } catch {
-            set("Select text to copy")
-          }
-        }}
-      >
-        <Copy size={14} />
-        {label}
-      </button>
-      <pre>
-        <code>{text}</code>
-      </pre>
-    </div>
-  )
-}
+import { useCallback, useEffect, useRef, useState } from "react"
+import { PanelRight, Send } from "lucide-react"
+import type { Command, PublicProfile, ResultHeader } from "@av/protocol"
+import type { HistoryReader, View } from "./agent-client"
+import { Timeline } from "./timeline"
+export { Example } from "./report"
 type SendCommand = (c: Command) => Promise<boolean>
-export const Result = memo(function Result({
-  result,
-  explain,
-}: {
-  result: VerifiedResult
-  explain?: SendCommand
-}) {
-  return (
-    <div className="markdown">
-      <h3>{result.title}</h3>
-      {blocks(result.panelMarkdown).map((token, section) => (
-        <div key={section} className="answer-section">
-          {tokens([token], result.web)}
-          {explain && (
-            <button
-              className="link"
-              onClick={() => explain({ type: "result.explain", resultId: result.resultId, section })}
-            >
-              <BookOpen size={13} />
-              Read this section
-            </button>
-          )}
-        </div>
-      ))}
-      {!!result.web?.length && (
-        <div className="evidence">
-          <strong>Web sources</strong>
-          {result.web.map((w) => (
-            <a
-              key={w.url}
-              href={w.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-            >
-              {w.title} · {new URL(w.url).hostname}
-            </a>
-          ))}
-        </div>
-      )}
-      {!!result.sources.length && (
-        <div className="evidence">
-          <strong>Sources</strong>
-          {result.sources.map((s) => {
-            const label = s.label + " · lines " + s.firstLine + "–" + s.lastLine
-            return s.url ? (
-              <a
-                key={s.id}
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-                href={s.url}
-              >
-                {label}
-              </a>
-            ) : (
-              <span key={s.id}>{label}</span>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-})
-export function Example() {
-  return (
-    <details className="example">
-      <summary>Example console · offline</summary>
-      <Result
-        result={{
-          resultId: "sample",
-          outcome: "answered",
-          title: "Can I use just one photo?",
-          spokenSummary: null,
-          sources: [],
-          panelMarkdown:
-            "One clear front view is enough to start.\n\n1. Look straight at the camera in even light.\n2. In Studio, import the front view. Add a second angle if you have one to help with depth around the nose and jaw.\n3. Check the preview before exporting your avatar.",
-        }}
-      />
-    </details>
-  )
-}
 export function Console({
   profile,
+  reader,
   view,
   send,
   open,
@@ -209,6 +17,7 @@ export function Console({
   interrupt,
   calling,
 }: {
+  reader: HistoryReader
   profile: PublicProfile
   view: View
   send: SendCommand
@@ -222,23 +31,23 @@ export function Console({
   const [draft, setDraft] = useState("")
   const [only, prefer] = useState(false)
   const [sending, setSending] = useState(false)
-  const scroll = useRef<HTMLDivElement>(null)
+  const [previous, select] = useState<ResultHeader>()
   const question = useRef<HTMLTextAreaElement>(null)
-  const last = view.cards.at(-1),
+  const followUp = useCallback((header: ResultHeader) => {
+    select(header)
+    question.current?.focus()
+  }, [])
+  const last = view.card,
     approval = last?.approval
   const available = view.online && view.ready && (view.mode === "text" || (calling && view.attached))
   const key = last && { taskId: last.taskId, revision: last.revision }
-  const webCount = last?.result?.web?.length ?? 0
+  const webCount = last?.result?.webCount ?? 0
   const status =
     last?.status ??
     (!view.ready || !view.online || (view.mode === "live" && !view.attached) ? "Connecting…" : "Ready")
   useEffect(() => {
-    const list = scroll.current
-    if (open && last && list?.lastElementChild) {
-      const offset = list.lastElementChild.getBoundingClientRect().top - list.getBoundingClientRect().top
-      if (offset > 0) list.scrollTop += offset
-    }
-  }, [last?.taskId, last?.revision, last?.result?.resultId])
+    select(undefined)
+  }, [view.epoch])
   return (
     <section className="side console" aria-label="Agent console">
       <div className="console-head">
@@ -314,25 +123,33 @@ export function Console({
           ))}
         </div>
       )}
-      <div className="answers" id="answers" hidden={!open} ref={scroll} tabIndex={0}>
-        <div className="scope">
-          {view.scopeLabel || profile.scopeLabel}
-          {view.revision &&
-            view.revision !== "Conversation only" &&
-            !view.scopeLabel.includes(view.revision) && <div>{view.revision}</div>}
+      {open && view.ready && (
+        <>
+          <div className="scope">
+            {view.scopeLabel || profile.scopeLabel}
+            {view.revision &&
+              view.revision !== "Conversation only" &&
+              !view.scopeLabel.includes(view.revision) && <div>{view.revision}</div>}
+          </div>
+          <Timeline
+            key={view.epoch}
+            reader={reader}
+            submitted={view.submitted}
+            latest={view.latest}
+            version={view.version}
+            explain={calling && available && !only ? send : undefined}
+            followUp={available ? followUp : undefined}
+          />
+        </>
+      )}
+      {previous && (
+        <div className="reply-to">
+          Following up on {previous.title}{" "}
+          <button className="link" onClick={() => select(undefined)}>
+            Remove
+          </button>
         </div>
-        {!last && <p>{profile.description}</p>}
-        {view.cards.map((c) => (
-          <article key={c.taskId + c.revision}>
-            <div className="asked">{c.question}</div>
-            {c.result ? (
-              <Result result={c.result} explain={calling && available && !only ? send : undefined} />
-            ) : (
-              <p>{c.status}</p>
-            )}
-          </article>
-        ))}
-      </div>
+      )}
       {available && (
         <form
           className="ask"
@@ -341,7 +158,10 @@ export function Console({
             if (sending || !draft.trim()) return
             setSending(true)
             interrupt()
-            if (await send({ type: "turn.submit", text: draft })) setDraft("")
+            if (await send({ type: "turn.submit", text: draft, previousResultId: previous?.resultId })) {
+              setDraft("")
+              select(undefined)
+            }
             setSending(false)
             question.current?.focus({ preventScroll: true })
           }}
@@ -373,7 +193,7 @@ export function Console({
           </button>
         </form>
       )}
-      {last && (
+      {(last || view.latest > 0) && (
         <div className="agent-actions">
           <button
             className="link"
@@ -384,7 +204,7 @@ export function Console({
           >
             Clear results
           </button>
-          <small>Clearing can’t recall data already sent.</small>
+          <small>Clears this conversation. Sent data can’t be recalled.</small>
         </div>
       )}
     </section>

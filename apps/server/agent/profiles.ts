@@ -189,7 +189,8 @@ export function agentSettings(v: Config["values"], local: boolean) {
     : []
   const defaultPrompt = enabled ? v.ASSEMBLAVATAR_AGENT_PROMPT : ""
   const settings: AgentSetup = {
-    version: 3,
+    version: 4,
+    historyDays: enabled ? v.ASSEMBLAVATAR_CHAT_HISTORY_DAYS : 0,
     agent: enabled ? describe(basicAgent(defaultPrompt)) : null,
     defaultPrompt,
     selectAgent: enabled && v.ASSEMBLAVATAR_DEFAULT_AGENT === "agent",
@@ -216,5 +217,9 @@ export function agentSettings(v: Config["values"], local: boolean) {
     if (agent.workspace) agent.tools.push("project-read")
     return agent
   }
-  return { settings, configure, root }
+  const workspaceRoots = saved.flatMap(({ workspace }) =>
+    workspace.kind === "local" ? [workspace.root] : [],
+  )
+  if (allowFolder) workspaceRoots.push(root)
+  return { settings, configure, root, workspaceRoots }
 }

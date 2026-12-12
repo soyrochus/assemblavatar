@@ -11,7 +11,12 @@ import {
   type SessionMode,
   type TaskKey,
   type Update,
-  type VerifiedResult,
+  type ResultHeader,
+  type HistoryRequest,
+  historyPage,
+  archives,
+  reportBody,
+  reportSources,
 } from "@av/protocol"
 
 const uuid = () => crypto.randomUUID()
@@ -42,10 +47,38 @@ export async function browseDirectory(path: string, offset: number, signal: Abor
   if (!r.ok) throw Error()
   return browseResult.parse(await r.json())
 }
+async function json(response: Promise<Response>) {
+  const r = await response
+  if (!r.ok) throw Error(r.status === 404 || r.status === 410 ? "expired" : "read")
+  return r.json()
+}
+function reader(send: (path: string, body: unknown, signal: AbortSignal) => Promise<Response>) {
+  const read = (path: string, body: unknown, signal: AbortSignal) =>
+    json(send(path, body, AbortSignal.any([signal, AbortSignal.timeout(10000)])))
+  return {
+    page: async (q: HistoryRequest, signal: AbortSignal) =>
+      historyPage.parse(await read("history", q, signal)),
+    body: async (resultId: string, signal: AbortSignal) =>
+      reportBody.parse(await read("result", { resultId }, signal)),
+    sources: async (resultId: string, signal: AbortSignal) =>
+      reportSources.parse(await read("sources", { resultId }, signal)),
+  }
+}
+export type HistoryReader = ReturnType<typeof reader>
+export function archiveReader(id: string) {
+  return reader((path, body, signal) => post("archive/" + id + "/" + path, body, signal))
+}
+export async function saved(before: number | undefined, signal: AbortSignal) {
+  return archives.parse(
+    await json(post("archive", { before }, AbortSignal.any([signal, AbortSignal.timeout(10000)]))),
+  )
+}
+export async function removeArchive(id: string) {
+  return (await json(post("archive/" + id + "/delete", {}, AbortSignal.timeout(10000)))).deleted === true
+}
 export type Card = TaskKey & {
-  question: string
   status: string
-  result?: VerifiedResult
+  result?: ResultHeader
   approval?: Approval
   busy: boolean
 }
@@ -57,7 +90,11 @@ export type View = {
   attached: boolean
   online: boolean
   notice: string
-  cards: Card[]
+  submitted?: string
+  card?: Card
+  latest: number
+  version: number
+  epoch: number
 }
 const stages = {
   preparing: "Preparing",
@@ -66,6 +103,8 @@ const stages = {
   writing: "Checking answer",
 }
 const errors: Record<string, string> = {
+  HISTORY_UNAVAILABLE:
+    "The broker could not save the conversation. Check disk space and permissions before starting again.",
   WORKSPACE_UNAVAILABLE:
     "Could not open the workspace. Choose the folder again or check server permissions.",
   EXPIRED: "Session expired. Start a fresh session.",
@@ -85,6 +124,7 @@ export class AgentClient {
   private user = false
   private speaker = false
   private muted = false
+  readonly history = reader((path, body, signal) => this.send(path, body, signal))
   view: View
   constructor(
     mode: SessionMode,
@@ -100,7 +140,9 @@ export class AgentClient {
       attached: false,
       online: false,
       notice: "",
-      cards: [],
+      latest: 0,
+      version: 0,
+      epoch: 0,
     }
   }
   private update(fields: Partial<View>, received = false) {
@@ -138,7 +180,9 @@ export class AgentClient {
           this.shutdown(
             res.status === 409
               ? "End the other agent session before starting a new one."
-              : "Could not open this agent. Check the broker or try later.",
+              : res.status === 403
+                ? "Saved conversations need a browser cookie. Allow cookies for this broker or disable server retention."
+                : "Could not open this agent. Check the broker or try later.",
           )
         return
       }
@@ -185,7 +229,13 @@ export class AgentClient {
             switch (packet.type) {
               case "snapshot.begin":
                 this.restoring = true
-                this.update({ cards: [], ready: false, attached: false })
+                this.update({
+                  card: undefined,
+                  latest: 0,
+                  epoch: this.view.epoch + 1,
+                  ready: false,
+                  attached: false,
+                })
                 break
               case "snapshot.item":
                 this.apply(packet.payload, true)
@@ -248,20 +298,33 @@ export class AgentClient {
         this.update({ attached: true })
         if (this.view.online && !historical) this.gate(true)
         return
+      case "history.changed":
+        this.update(
+          { latest: event.payload.last, version: this.view.version + 1 },
+          !historical && event.payload.spoken,
+        )
+        return
       case "results.cleared":
-        this.update({ cards: [], notice: "Results cleared. End the session to reset provider context." })
+        this.update({
+          card: undefined,
+          latest: 0,
+          epoch: this.view.epoch + 1,
+          notice: "Conversation cleared. End the session to reset provider context.",
+        })
         return
     }
     const { taskId, revision } = event
-    const cards = this.view.cards.slice()
     if (event.type === "task.started") {
-      cards.push({ taskId, revision, question: event.payload.text, status: "Working", busy: true })
-      this.update({ cards: cards.slice(-9), notice: "" })
+      this.update({
+        submitted: event.payload.commandId,
+        card: { taskId, revision, status: "Working", busy: true },
+        notice: "",
+      })
       return
     }
-    const i = cards.findIndex((c) => c.taskId === taskId && c.revision === revision)
-    if (i < 0) return
-    const c = (cards[i] = { ...cards[i] })
+    const card = this.view.card
+    if (!card || card.taskId !== taskId || card.revision !== revision) return
+    const c = { ...card }
     c.approval = undefined
     switch (event.type) {
       case "task.progress":
@@ -306,18 +369,13 @@ export class AgentClient {
               : "Could not verify"
         break
     }
-    while (
-      cards.filter((x) => x.result).length > 8 ||
-      new TextEncoder().encode(JSON.stringify(cards)).length > 262144
-    )
-      cards.shift()
     this.update(
-      { cards },
+      { card: c },
       !historical && (event.type === "result.ready" || event.type === "task.failed"),
     )
-    if (!historical && event.type === "task.failed" && this.view.mode === "live")
+    if (event.type === "task.failed" && this.view.mode === "live")
       void this.command({ type: "failure.received", taskId, revision })
-    if (!historical && event.type === "result.ready")
+    if (event.type === "result.ready")
       void this.command({ type: "result.received", taskId, revision, resultId: event.payload.resultId })
   }
   async command(command: Command) {
@@ -370,6 +428,6 @@ export class AgentClient {
     this.stop.abort()
     if (this.session) this.release()
     this.session = undefined
-    this.view = { ...this.view, cards: [] }
+    this.view = { ...this.view, card: undefined }
   }
 }

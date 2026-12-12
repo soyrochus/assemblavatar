@@ -97,6 +97,10 @@ export function resolveConfig(os: Flat, env: Flat, file: Flat): Config {
     try {
       values[key] = parse(key, source === "default" ? r.default : { os, dotenv: env, file }[source][key])
     } catch (error) {
+      if (r.type === "retention") {
+        values[key] = 0
+        continue
+      }
       if (
         !["agentModel", "profile", "catalogue", "prompt", "webPolicy", "workspaceRoot"].includes(r.type)
       )

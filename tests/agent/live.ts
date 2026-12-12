@@ -3,7 +3,7 @@
 import { mkdtemp, writeFile, rm } from "node:fs/promises"
 import { chromium } from "playwright"
 import { loadConfig } from "../../packages/config"
-import { parsePacket } from "../../packages/protocol"
+import { parsePacket, reportBody, reportSources } from "../../packages/protocol"
 import { broker } from "../../apps/server/broker"
 import { adapter } from "../../apps/server/agent/openai"
 
@@ -28,6 +28,7 @@ const prepare = adapter(cfg.values, async (url, init) => {
   return fetch(url, { ...init, signal: AbortSignal.any([signal, init.signal!]) })
 })
 const root = await mkdtemp("/tmp/av-agent-smoke-")
+cfg.values.ASSEMBLAVATAR_CHAT_HISTORY_DAYS = 0
 cfg.values.ASSEMBLAVATAR_WORKSPACE_ROOT = root
 const handle = broker(
   cfg,
@@ -148,10 +149,13 @@ try {
       await page.evaluate(() => (window as unknown as { speak: () => Promise<void> }).speak())
     if (e.type === "task.failed" || e.type === "session.closed") throw Error(e.payload.code)
     if (e.type === "result.ready") {
+      const q = { resultId: e.payload.resultId }
+      const { panelMarkdown } = reportBody.parse(await (await post("result", q)).json())
+      const { sources } = reportSources.parse(await (await post("sources", q)).json())
       if (
         verified ||
-        !e.payload.sources.some((s) => s.label === "README.md") ||
-        !e.payload.panelMarkdown.includes("--web") ||
+        !sources.some((s) => s.label === "README.md") ||
+        !panelMarkdown.includes("--web") ||
         !e.payload.spokenSummary ||
         e.payload.spokenSummary.includes("--web")
       )

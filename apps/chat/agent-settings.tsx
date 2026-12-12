@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { ChevronRight, FileText, Folder, FolderOpen, RotateCcw, Server } from "lucide-react"
 import { Modal } from "@av/ui"
 import type { AgentSetup, DirectoryPage } from "@av/protocol"
+import { ArchiveDialog } from "./archive"
 import { browseDirectory } from "./agent-client"
 
 type Selection = Pick<DirectoryPage, "root" | "directory">
@@ -141,6 +142,7 @@ export function AgentPicker({
   update: (p: Preferences) => void
   disabled: boolean
 }) {
+  const [archive, view] = useState(false)
   const [browsing, browse] = useState(false)
   const { folder, enabled, web, prompt, workspaceId } = value
   const change = (fields: Partial<Preferences>) => update({ ...value, ...fields })
@@ -161,8 +163,23 @@ export function AgentPicker({
           <option value="agent">Agent</option>
         </select>
       </label>
+      {setup.historyDays > 0 && (
+        <div className="retention">
+          <small>
+            Agent conversations are saved on this server for {setup.historyDays}{" "}
+            {setup.historyDays === 1 ? "day" : "days"}.
+          </small>
+          <button className="link" disabled={disabled} onClick={() => view(true)}>
+            Saved conversations
+          </button>
+          {archive && <ArchiveDialog close={() => view(false)} />}
+        </div>
+      )}
       {enabled && (
         <fieldset className="agent-settings" disabled={disabled}>
+          {!setup.historyDays && (
+            <small>Conversation history lasts until this agent session ends.</small>
+          )}
           <div className="option-row">
             <strong>Prompt</strong>
             <button

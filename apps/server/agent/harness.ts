@@ -3,6 +3,7 @@ import type { Profile } from "./profiles"
 
 export type Job = {
   text: string
+  earlierSummaries?: string[]
   history: { question: string; answer: string }[]
   conversation?: { role: string; text: string }[]
   previous?: VerifiedResult

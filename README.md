@@ -92,7 +92,19 @@ Restart Chat with `./start-chat.sh`. Under **Live call** or **Settings**, select
 
 Select **Ask agent** to type without a microphone. For voice, select **Start call**. For example, put meeting notes in a folder and ask “Which decisions are still open?” Enable web search separately if you want to check public information.
 
-The avatar gives a short explanation while the console holds the full answer. A web answer shows the number of sources and links to the sources OpenAI returned. If a search fails or its sources cannot be verified, the console explains what happened and the avatar can say why. Hide the console to give the avatar more room. **Console only** suppresses spoken task summaries and failure notices. **Stop speaking** interrupts audio independently of **Cancel task**. A new task replaces pending work. **Read this section** requests a short explanation of a specific block. If voice misses a request, type it.
+The console follows both sides of the call, including remarks that need no agent work. The avatar gives a short explanation of a report. Select **Show complete answer** for the full text or **Sources** for file references and verified web links. **Read this section** requests a short explanation of one block. Choose **Follow up** on an earlier report to include it in your next typed question.
+
+Scroll up to pause automatic scrolling. **Jump to latest** returns to the conversation. Hiding the console keeps your unsent draft and stops history downloads. The avatar can still speak. **Console only** suppresses spoken task summaries and failure notices. **Stop speaking** interrupts audio independently of **Cancel task**. A new task replaces pending work. A failed search appears in the console and the avatar can explain what happened.
+
+#### Conversation history
+
+By default the local broker keeps agent history in memory until the session ends. The console loads 20 entries at a time and keeps up to 60 on screen, with one report or source list open at a time. The agent gets limited recent context and summaries of earlier answers. You can still select any report from the current session.
+
+To save completed conversations on the broker, set `ASSEMBLAVATAR_CHAT_HISTORY_DAYS=7` in your environment or working-directory `.env`, or set `ASSEMBLAVATAR_CHAT_HISTORY_DAYS = 7` in your user configuration. Restart Chat. Choose 1–365 days. Zero, an empty value or an invalid value uses session memory. The setting applies to all agent conversations on this broker. If the private directory is unavailable or accessible through workspace tools, Chat shows that history lasts only until the session ends.
+
+**Saved conversations** opens read-only history for the same browser without starting the microphone, an agent or workspace access. You can inspect and delete individual conversations. Clearing site cookies loses access to existing archives from that browser. **Clear results** during a session removes its timeline and reports and cancels pending work.
+
+On Linux the database lives at `$XDG_DATA_HOME/assemblavatar/chat/history.sqlite` or `~/.local/share/assemblavatar/chat/history.sqlite`. It can contain sensitive transcripts, answers and citations. It is readable by the local OS account and is not encrypted by the app. No audio or avatar media is stored in this database. The broker removes expired conversations when persistent storage is active. Turning retention off leaves existing archives on disk. Delete unwanted conversations before disabling it. See the [conversation history specification](specs/003-specs-conversation-history.md).
 
 #### Choose a server workspace
 
@@ -108,7 +120,7 @@ Only the folder you confirm becomes the agent’s workspace. The browser request
 
 Choose a directory whose contents you have permission to share. The tools read UTF-8 text up to 4 MiB per file. They skip hidden paths, links, common credential files, `localfixture`, dependency trees and common build outputs. These filters cannot identify every secret. For the precise limits see the [workspace specification](specs/002-spec-incorporate-agent-sdk.md#server-workspaces).
 
-**Privacy and access.** OpenAI receives your prompt, requests, relevant conversation and tool results, which may include relative filenames and excerpts. In a call the broker also receives transcripts and reflected audio from Live. It discards the audio. Avatar files and photos stay on your device. **Clear results** cancels work and clears application history. End the session for fresh provider context or to change settings. Choices stay in tab memory until you select **No agent** or reload. Ending a session cannot recall data already sent or copied. Provider policies and charges apply.
+**Privacy and access.** OpenAI receives your prompt, requests, relevant conversation and tool results, which may include relative filenames and excerpts. In a call the broker also receives transcripts and reflected audio from Live. It discards the audio. Avatar files and photos stay on your device. End the session for fresh provider context or to change settings. Choices stay in tab memory until you select **No agent** or reload. Ending a session cannot recall data already sent or copied. Provider policies and charges apply.
 
 #### Configure the harness
 

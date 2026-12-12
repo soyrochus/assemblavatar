@@ -6,6 +6,13 @@
     "default": "Be clear, helpful and concise. Respond in the user’s language. Ask when a request is unclear and say when you are unsure.",
     "host": "server"
   },
+  "ASSEMBLAVATAR_CHAT_HISTORY_DAYS": {
+    "type": "retention",
+    "default": 0,
+    "min": 0,
+    "max": 365,
+    "host": "server"
+  },
   "ASSEMBLAVATAR_AGENT_ALLOW_WEB": { "type": "webPolicy", "default": "true", "host": "server" },
   "ASSEMBLAVATAR_WORKSPACE_ROOT": { "type": "workspaceRoot", "default": ".", "host": "server" },
   "ASSEMBLAVATAR_AGENT_PROFILES": { "type": "catalogue", "default": "builtin", "host": "server" },

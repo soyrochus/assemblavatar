@@ -22,6 +22,11 @@ export async function agentTest(page: Page) {
       return new Response(Bun.file("apps/chat/dist" + (path === "/" ? "/index.html" : path)))
     },
   })
+  const reads: string[] = []
+  page.on("request", (r) => {
+    if (/\/(history|result|sources)$/.test(r.url()))
+      reads.push(new URL(r.url()).pathname.split("/").at(-1)!)
+  })
   let runs = 0
   const spoken: string[] = []
   let receivedFailure!: () => void
@@ -64,6 +69,7 @@ export async function agentTest(page: Page) {
     resolveConfig(
       {
         ASSEMBLAVATAR_WORKSPACE_ROOT: root,
+        ASSEMBLAVATAR_CHAT_HISTORY_DAYS: 2,
         OPENAI_API_KEY: "fake-key",
         ASSEMBLAVATAR_CHAT_ORIGIN: server.url.origin,
       },
@@ -78,6 +84,7 @@ export async function agentTest(page: Page) {
     },
     undefined,
     {
+      historyDirectory: root + "/.history",
       prepare: async (p, signal) => {
         setups.push({ prompt: p.persona, web: !!p.web, path: p.workspace?.directory?.path })
         const dir = p.workspace?.kind === "local" ? await openDirectory(p.workspace, signal) : undefined
@@ -139,7 +146,10 @@ export async function agentTest(page: Page) {
     await field.pressSequentially("question")
     assert.equal(await field.inputValue(), "First\nquestion")
     await field.press("Enter")
-    await page.getByText("Agent result").waitFor()
+    await page.getByRole("heading", { name: "Agent result" }).waitFor()
+    assert.ok(reads.length > 0 && reads.every((r) => r === "history"))
+    await click("Show complete answer")
+    await page.locator(".markdown").waitFor()
     assert.equal(await page.locator(".markdown a,.markdown img").count(), 0)
     assert.equal(await page.evaluate(() => !!window.testPeer), false)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
@@ -149,7 +159,7 @@ export async function agentTest(page: Page) {
     await ask("clock")
     await click("Review")
     await click("Approve once")
-    await page.locator(".markdown").nth(1).waitFor()
+    await page.locator("article[data-kind=answer]").nth(1).waitFor()
     await click("Clear results")
     await page.locator(".markdown").first().waitFor({ state: "detached" })
     const ended = page.waitForResponse("**/end")
@@ -187,16 +197,26 @@ export async function agentTest(page: Page) {
     await click("Mute")
     await click("Unmute")
     await writeFile(root + "/Documents/brief.txt", "Updated after connecting")
+    const before = reads.length
     await ask("Launch?")
     await page.getByText("Summary delivered to Live").waitFor()
     await page.getByText("1 web source").waitFor()
     assert.deepEqual(spoken, ["A short conclusion."])
+    assert.equal(reads.length, before)
+    await page.route("**/history", (route) => route.fulfill({ status: 503, body: "" }), { times: 1 })
     await click("Console (1)")
-    await page.getByText("Agent result").waitFor()
+    await click("Retry")
+    await page.getByRole("heading", { name: "Agent result" }).waitFor()
+    await click("Sources (1)")
+    await page.locator(".evidence a").waitFor()
+    assert.equal(reads.at(-1), "sources")
+    await click("Show complete answer")
+    await page.locator(".markdown .web-source").waitFor()
+    assert.equal(reads.at(-1), "result")
     assert.equal(await page.locator(".markdown .web-source").count(), 1)
     await page.setViewportSize({ width: 1180, height: 840 })
     await page.getByRole("button", { name: "Read this section" }).first().click()
-    await page.locator(".markdown").nth(1).waitFor()
+    await page.locator("article[data-kind=answer]").nth(1).waitFor()
     await click("Stop speaking")
     await ask("broken search")
     const status = page.locator(".agent-status")
@@ -207,10 +227,81 @@ export async function agentTest(page: Page) {
         throw Error("No voice failure notice")
       }),
     ])
+    const say = (n: number) =>
+      socket.onmessage({
+        data: JSON.stringify({
+          type: n % 2 ? "session.input_transcript.delta" : "session.output_transcript.delta",
+          event_id: "turn" + n,
+          start_ms: 1000 * n,
+          end_ms: 1000 * n + 950,
+          delta: "Spoken turn " + n,
+        }),
+      })
+    await click("Hide console")
+    const hidden = reads.length
+    for (let i = 1; i <= 140; i++) say(i)
+    await page.waitForTimeout(800)
+    assert.equal(reads.length, hidden)
+    await page.getByRole("button", { name: /^Console \(/ }).click()
+    const rows = page.locator(".answers article")
+    await page
+      .locator(".answers [data-kind=avatar]")
+      .getByText("Spoken turn 140", { exact: true })
+      .waitFor()
+    assert.equal(await rows.count(), 20)
+    const atBottom = () =>
+      page.waitForFunction(() => {
+        const list = document.querySelector(".answers")!
+        return list.scrollHeight - list.clientHeight - list.scrollTop < 44
+      })
+    await atBottom()
+    const log = page.locator(".answers")
+    await log.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await rows.nth(39).waitFor({ state: "attached" })
+    await log.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await rows.nth(59).waitFor({ state: "attached" })
+    await log.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await log.getByText("Spoken turn 61", { exact: true }).waitFor({ state: "attached" })
+    assert.ok((await rows.count()) <= 60)
+    await log.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await log.getByText("Spoken turn 140", { exact: true }).waitFor({ state: "attached" })
+    await log.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await log.getByText("Spoken turn 61", { exact: true }).waitFor({ state: "attached" })
+    say(141)
+    say(141)
+    await page.waitForTimeout(850)
+    assert.equal(await log.getByText("Spoken turn 141", { exact: true }).count(), 0)
+    await page.getByRole("button", { name: /new · Jump to latest/ }).click()
+    await log.getByText("Spoken turn 141", { exact: true }).waitFor()
+    say(142)
+    await log.getByText("Spoken turn 142", { exact: true }).waitFor()
+    assert.equal(await log.getByText("Spoken turn 141", { exact: true }).count(), 1)
+    await atBottom()
+    const finished = page.waitForResponse("**/end")
     await click("End call")
+    await finished
     await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
     assert.equal(runs, 5)
     assert.match(spoken.at(-1)!, /web search failed/)
+    await click("Saved conversations")
+    await page.getByRole("button", { name: /Voice call ·/ }).click()
+    await page.locator("dialog").getByText("Spoken turn 142", { exact: true }).waitFor()
+    assert.equal(await page.getByRole("button", { name: "Follow up", exact: true }).count(), 0)
+    await click("Delete conversation")
+    await click("Confirm deletion")
+    await page.getByText("No saved conversations on this page.").waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(runs, 5)
     await click("Remove folder")
     await agent.selectOption("")
     await agent.selectOption("agent")

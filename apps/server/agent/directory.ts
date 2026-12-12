@@ -25,7 +25,7 @@ export function validRoot(path: string) {
 function readable(path: string) {
   return (
     relativeEntry.safeParse(path).success &&
-    !/(?:^|\/)(?:[^/]*(?:secret|credential|password|token|private)|config\.local|auth\.json|id_(?:rsa|ed25519)|keys?\.)|\.(?:pem|p12|pfx|key|crt|kdbx|avatar|zip|gz|tar|bin|so|wasm|db|sqlite|png|jpe?g|gif|webp|heic|mp[34]|wav|pdf|woff2?|ttf)$/i.test(
+    !/(?:^|\/)(?:[^/]*(?:secret|credential|password|token|private)|config\.local|auth\.json|id_(?:rsa|ed25519)|keys?\.)|\.(?:pem|p12|pfx|key|crt|kdbx|avatar|zip|gz|tar|bin|so|wasm|db|sqlite(?:-journal|-wal|-shm)?|png|jpe?g|gif|webp|heic|mp[34]|wav|pdf|woff2?|ttf)$/i.test(
       path,
     )
   )

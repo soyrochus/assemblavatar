@@ -23,7 +23,8 @@ export const agentPrompt = z
   .max(4000)
   .regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/)
 export const catalogue = z.strictObject({
-  version: z.literal(3),
+  version: z.literal(4),
+  historyDays: z.int().min(0).max(365),
   agent: profile.nullable(),
   defaultPrompt: agentPrompt,
   selectAgent: z.boolean(),
@@ -120,6 +121,50 @@ const result = z.strictObject({
   sources: z.array(source).max(12),
 })
 export type VerifiedResult = z.infer<typeof result>
+const header = result.omit({ web: true, panelMarkdown: true, sources: true }).extend({
+  webCount: z.int().min(0).max(12),
+  sourceCount: z.int().min(0).max(12),
+})
+export type ResultHeader = z.infer<typeof header>
+export function resultHeader(r: VerifiedResult): ResultHeader {
+  const { resultId, outcome, title, spokenSummary } = r
+  return {
+    resultId,
+    outcome,
+    title,
+    spokenSummary,
+    webCount: r.web?.length ?? 0,
+    sourceCount: r.sources.length,
+  }
+}
+export const reportBody = result.pick({ panelMarkdown: true, web: true })
+export const reportSources = result.pick({ sources: true, web: true })
+export const resultQuery = result.pick({ resultId: true })
+const position = z.int().nonnegative()
+export const archiveRequest = z.strictObject({ before: position.optional() })
+export const historyRequest = archiveRequest
+  .extend({ after: position.optional() })
+  .refine((q) => q.before === undefined || q.after === undefined)
+export type HistoryRequest = z.infer<typeof historyRequest>
+const entry = z.strictObject({
+  position,
+  at: position,
+  kind: z.enum(["user", "avatar", "typed", "activity", "notice", "answer"]),
+  text: z.string().max(4000),
+  result: header.optional(),
+})
+export type TimelineEntry = z.infer<typeof entry>
+export const historyPage = z.strictObject({
+  last: position,
+  entries: z.array(entry).max(20),
+  draft: z.strictObject({ kind: z.enum(["user", "avatar"]), text: z.string().max(4000) }).optional(),
+})
+export type HistoryPage = z.infer<typeof historyPage>
+export const archives = z
+  .array(z.strictObject({ id, mode, started: position, cursor: position }))
+  .max(20)
+export type Archive = z.infer<typeof archives>[number]
+
 export const stage = z.enum(["preparing", "reading", "working", "writing"])
 export type StageName = z.infer<typeof stage>
 const approval = z.strictObject({
@@ -192,11 +237,12 @@ const update = z.discriminatedUnion("type", [
   event("session.closed", problem),
   event("heartbeat", empty),
   event("results.cleared", empty),
-  task("task.started", z.strictObject({ text: z.string().max(4000), commandId: id.optional() })),
+  task("task.started", z.strictObject({ commandId: id.optional() })),
   task("task.progress", z.strictObject({ stage })),
   task("approval.requested", approval),
   task("approval.resolved", empty),
-  task("result.ready", result),
+  event("history.changed", z.strictObject({ last: position, spoken: z.boolean() })),
+  task("result.ready", header),
   task("task.failed", problem),
   task("task.cancelled", empty),
   task("task.superseded", empty),
