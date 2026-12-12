@@ -1,6 +1,34 @@
 # Assemblavatar
 
-Studio creates a talking 3D portrait from your photos. Start with one front view, optionally refine the appearance with OpenAI and export a portable `.avatar` file. Chat opens it locally and animates it from audio during a scripted demo or a GPT-Live call. Both apps use the same TypeScript animation engine and Three.js renderer. This is a development preview. See the [photo workflow and limitations](specs/decisions/0002-photo-studio.md).
+[![Code license MIT](https://img.shields.io/badge/code_license-MIT-238636)](LICENSE)
+[![Author's avatar for non-commercial use](https://img.shields.io/badge/avatar-non--commercial-b45309)](#authors-avatar--non-commercial-use-license)
+[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](package.json)
+[![Rust 1.100](https://img.shields.io/badge/Rust-1.100-CE422B?logo=rust&logoColor=white)](rust-toolchain.toml)
+[![Bun 1.4](https://img.shields.io/badge/Bun-1.4-14151A?logo=bun&logoColor=white)](package.json)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-087E8B?logo=tauri&logoColor=white)](apps/studio/src-tauri/Cargo.toml)
+[![Three.js r187](https://img.shields.io/badge/Three.js-r187-6047DB?logo=threedotjs&logoColor=white)](apps/studio/package.json)
+
+**Give your AI a face.**
+
+Assemblavatar is a shared TypeScript library for adding expressive 3D avatars to apps powered by large language models (LLMs). Create an avatar once, then use it for voice conversations with a model or as an optional visual interface for an existing agent harness.
+
+Imagine building a language tutor. Your agent harness tracks the learner’s progress and chooses the next exercise. Your app passes the tutor’s spoken reply to Assemblavatar, which animates the face in time with the audio. The learner sees the same familiar face even if you switch models or voices.
+
+| Studio · Pose controls | Chat · Voice controls |
+| :---: | :---: |
+| [![Studio showing the Smile preset and facial controls](docs/screenshots/studio.png)](docs/screenshots/studio.png) | [![Chat ready for a live call with Vesper selected and the voice preview available](docs/screenshots/chat.png)](docs/screenshots/chat.png) |
+
+Both screenshots show [Iwan van der Kleijn’s avatar](avatars/soyrochus.avatar), available under a [separate non-commercial license](#authors-avatar--non-commercial-use-license).
+
+## How it fits together
+
+- **[Studio](apps/studio)** lets you create an avatar from a single front-facing photo. You can add more views or refine the portrait with OpenAI. Tune expressions, preview speech and export a portable `.avatar` file.
+- **[The runtime](packages/runtime)** combines lip and jaw movement with expressions, blinks and subtle head movements. Both Studio and Chat use the same runtime and [Three.js renderer](packages/renderer) to animate the avatar locally.
+- **[Chat](apps/chat)** is a working example of how to use the library in a conversation. Try a prerecorded exchange offline or choose a voice for a live call with OpenAI’s GPT-Live.
+
+To build your own interface, see how [Chat loads an avatar](apps/chat/main.tsx) and [connects a live audio track](apps/chat/live.ts) to the [audio player](packages/audio). If your model returns text, use text-to-speech to generate the audio first.
+
+Assemblavatar is a development preview. See the [photo workflow and current limitations](specs/decisions/0002-photo-studio.md).
 
 ## Run locally
 
