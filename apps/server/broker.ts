@@ -1,8 +1,10 @@
-import { offer, answer, liveVoice } from "@av/protocol"
+import { offer, answer, liveVoice, previewRequest } from "@av/protocol"
+import { connectPreview, renderPreview } from "./preview"
 import type { Config } from "@av/config"
 export function broker(
   { values: v }: Config,
   upstream: typeof fetch | ((url: string, init: RequestInit) => Promise<Response>) = fetch,
+  openPreview = connectPreview,
 ) {
   const attempts = new Map<string, number[]>()
   const defaultVoice = liveVoice.safeParse(v.OPENAI_LIVE_VOICE).data ?? null
@@ -33,8 +35,11 @@ export function broker(
         liveAvailable: !!v.OPENAI_API_KEY,
         lookaheadMs: v.ASSEMBLAVATAR_LOOKAHEAD_MS,
         defaultVoice,
+        voicePreview: !!v.OPENAI_API_KEY,
       })
-    if (path !== "/api/v1/live/sessions" || req.method !== "POST") return fail(404, "NOT_FOUND")
+    const preview = path === "/api/v1/live/voice-preview"
+    if ((!preview && path !== "/api/v1/live/sessions") || req.method !== "POST")
+      return fail(404, "NOT_FOUND")
     if (
       req.headers.get("origin") !== v.ASSEMBLAVATAR_CHAT_ORIGIN ||
       req.headers.get("content-type")?.split(";")[0] !== "application/json"
@@ -45,7 +50,11 @@ export function broker(
     if (!subject) return fail(401, "AUTH_REQUIRED")
     if (!dev && req.headers.get("sec-fetch-site") !== "same-origin") return fail(403, "ORIGIN")
     if (!v.OPENAI_API_KEY) return fail(503, "LIVE_UNAVAILABLE")
-    if (limited("user:" + subject, 5) || limited("ip:" + ip, 20) || limited("project", 40))
+    if (
+      limited((preview ? "preview:" : "user:") + subject, 5) ||
+      limited("ip:" + ip, 20) ||
+      limited("project", 40)
+    )
       return fail(429, "RATE_LIMIT")
     if (Number(req.headers.get("content-length")) > 65536) return fail(413, "SIZE")
     const raw = await req.arrayBuffer()
@@ -56,15 +65,30 @@ export function broker(
     } catch {
       return fail(400, "BAD_OFFER")
     }
-    const parsed = offer.safeParse(value)
-    if (!parsed.success) return fail(400, "BAD_OFFER")
     const timeout = AbortSignal.timeout(10000)
+    const signal = AbortSignal.any([timeout, req.signal])
     try {
+      if (preview) {
+        const parsed = previewRequest.safeParse(value)
+        if (!parsed.success) return fail(400, "BAD_VOICE")
+        signal.throwIfAborted()
+        const pcm = await renderPreview(
+          openPreview(v.OPENAI_API_KEY),
+          v.OPENAI_LIVE_MODEL,
+          parsed.data.voice,
+          signal,
+        )
+        return new Response(pcm, {
+          headers: { "Content-Type": "audio/pcm", "Cache-Control": "no-store" },
+        })
+      }
+      const parsed = offer.safeParse(value)
+      if (!parsed.success) return fail(400, "BAD_OFFER")
       const res = await upstream("https://api.openai.com/v1/live/sessions", {
         method: "POST",
         redirect: "error",
         headers: { Authorization: "Bearer " + v.OPENAI_API_KEY, "Content-Type": "application/json" },
-        signal: AbortSignal.any([timeout, req.signal]),
+        signal,
         body: JSON.stringify({
           session: {
             model: v.OPENAI_LIVE_MODEL,

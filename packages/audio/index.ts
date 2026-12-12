@@ -131,6 +131,16 @@ export class Player {
   async play(index: number, offset = 0, speed = 1) {
     const req = await fetch([a, b, c, d][index], { signal: this.abort.signal })
     const buffer = await this.ctx.decodeAudioData(await req.arrayBuffer())
+    this.playBuffer(buffer, offset, speed)
+  }
+  playPcm16(bytes: ArrayBuffer, sampleRate: number) {
+    const pcm = new DataView(bytes)
+    const buffer = this.ctx.createBuffer(1, bytes.byteLength / 2, sampleRate)
+    const samples = buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) samples[i] = pcm.getInt16(i * 2, true) / 32768
+    this.playBuffer(buffer, 0, 1)
+  }
+  private playBuffer(buffer: AudioBuffer, offset: number, speed: number) {
     if (this.done || !this.gate) return
     const src = (this.src = this.ctx.createBufferSource())
     src.buffer = buffer

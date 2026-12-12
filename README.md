@@ -6,13 +6,13 @@ Studio creates a talking 3D portrait from your photos. Start with one front view
 
 From the repository root on Linux, run `./start.sh` to open Chat in your default browser and launch desktop Studio. Choose **Play demo** in Chat to try it without an OpenAI key.
 
-| Command | Opens |
-| --- | --- |
-| `./start.sh` | Chat, its local broker and desktop Studio |
-| `./start-chat.sh` | [Chat](http://localhost:5173) and its local broker |
-| `./start-studio.sh` | Desktop Studio |
-| `./start-studio.sh --web` | [Studio browser preview](http://localhost:5174) |
-| `./start.sh --web` | Both browser apps and the local broker |
+| Command                     | Opens                                             |
+| --------------------------- | ------------------------------------------------- |
+| `./start.sh`              | Chat, its local broker and desktop Studio         |
+| `./start-chat.sh`         | [Chat](http://localhost:5173) and its local broker |
+| `./start-studio.sh`       | Desktop Studio                                    |
+| `./start-studio.sh --web` | [Studio browser preview](http://localhost:5174)    |
+| `./start.sh --web`        | Both browser apps and the local broker            |
 
 Add `--no-open` to print web addresses without opening browser tabs. The launchers reuse running previews with their existing settings. Press Ctrl+C to stop the apps started by that command. Closing desktop Studio also stops Chat if the same command started it.
 
@@ -44,6 +44,10 @@ Open [Chat](http://localhost:5173) and choose **Play demo**. Switch questions du
 
 Open **Live call** or **Settings** in Chat and use **Live call voice**. **Default** follows the broker's `OPENAI_LIVE_VOICE` setting, which falls back to `marin`. Selecting a named preset saves its ID in this browser when storage is available. Choose **Default** to clear that preference. Other users, avatar files, the configured model and the prerecorded demo are unaffected.
 
+The dropdown includes **Feminine** and **Masculine** where [OpenAI documents a presentation](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Listen to any listed preset with **Preview voice** before calling. The sample uses the listed language, or English for the standard voices.
+
+**New previews use GPT-Live credits.** The broker opens a brief [GPT-Live WebSocket session](https://developers.openai.com/api/reference/resources/live/primary-websocket) and requests a greeting using generated silence. The microphone stays closed. Each successful sample stays in memory in the current tab until reload or closure, so you can switch voices and replay it without another charge. Cancelling stops the preview, but a submitted request may already have incurred charges.
+
 During a call, **Voice for next call** lets you choose a new voice while keeping the current conversation going. End the call and start another when you are ready. [GPT-Live sets the voice at session creation](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Changing the selection alone never starts a call.
 
 ### Create from photos
@@ -68,11 +72,11 @@ Each host resolves its own applicable keys independently at startup. The first p
 2. Exactly `.env` in its startup working directory. No parent search, mode files or variable interpolation.
 3. Per-user `config.toml` in the platform configuration directory.
 
-| Platform | Location |
-| --- | --- |
-| Linux | `$XDG_CONFIG_HOME/assemblavatar/config.toml` or `~/.config/assemblavatar/config.toml` |
-| macOS | `~/Library/Application Support/Assemblavatar/config.toml` |
-| Windows | `%APPDATA%\Assemblavatar\config.toml` |
+| Platform | Location                                                                                  |
+| -------- | ----------------------------------------------------------------------------------------- |
+| Linux    | `$XDG_CONFIG_HOME/assemblavatar/config.toml` or `~/.config/assemblavatar/config.toml` |
+| macOS    | `~/Library/Application Support/Assemblavatar/config.toml`                               |
+| Windows  | `%APPDATA%\Assemblavatar\config.toml`                                                   |
 
 An explicitly empty `OPENAI_API_KEY` disables provider access in that process even when a lower source contains a key. No key is required for local work. Keep secrets private to the account running the app. Use a trusted working directory. Never use a `VITE_` variable for a secret. The [dotenv example](.env.example) lists the recognized keys. The [settings registry](packages/config/settings.json) includes defaults and limits. Restart after changing settings. An installed desktop shortcut may use a different working directory from a terminal.
 
@@ -90,21 +94,21 @@ For the broker, the development origin defaults to `http://localhost:5173`. For 
 
 ## Build and verification
 
-| Command | Result |
-| --- | --- |
-| `bun run setup:vision` | Prepare the two verified face models before running checks in a fresh checkout |
-| `bun run check` | TypeScript, lint, formatting, schema drift, registered assets, generator and workspace checks |
-| `bun run test:unit` | Offline component and integration cases |
-| `cargo test --workspace --locked` | Native configuration, fitting, image, revision and expiry cases |
-| `bun run audit:config` | Separate Bun startup and credential sentinel check in both UI bundles |
-| `bash tests/launch.sh` | Start both browser apps from a temporary directory, check settings and reuse. Requires free ports 5173, 5174 and 17887 |
-| `bun run test:browser` | Build and test offline transfer, animation and local WebRTC in Chromium with synthetic media |
-| `bun run test:desktop` | Linux Xvfb smoke test with disposable config and storage. Requires D-Bus, Xvfb and software OpenGL |
-| `bun run benchmark` | Five-minute synthetic worklet runs at two sample rates and five delays. Writes `reports/replay.json` |
-| `bun run build` | Vite web bundles under `apps/*/dist`, notices and inventories. Requires the host Cargo dependencies in cache |
-| `bun run build:studio` | Tauri release binary under `target/release` |
-| `bun run bundle:deb` | Unsigned Linux package under `target/release/bundle/deb` |
-| `bash tests/desktop/package.sh` | Launch an extracted Debian package on a temporary X display and capture `reports/desktop.png` for inspection. Requires FFmpeg and the desktop test dependencies |
+| Command                             | Result                                                                                                                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run setup:vision`            | Prepare the two verified face models before running checks in a fresh checkout                                                                                    |
+| `bun run check`                   | TypeScript, lint, formatting, schema drift, registered assets, generator and workspace checks                                                                     |
+| `bun run test:unit`               | Offline component and integration cases                                                                                                                           |
+| `cargo test --workspace --locked` | Native configuration, fitting, image, revision and expiry cases                                                                                                   |
+| `bun run audit:config`            | Separate Bun startup and credential sentinel check in both UI bundles                                                                                             |
+| `bash tests/launch.sh`            | Start both browser apps from a temporary directory, check settings and reuse. Requires free ports 5173, 5174 and 17887                                            |
+| `bun run test:browser`            | Build and test offline transfer, animation and local WebRTC in Chromium with synthetic media                                                                      |
+| `bun run test:desktop`            | Linux Xvfb smoke test with disposable config and storage. Requires D-Bus, Xvfb and software OpenGL                                                                |
+| `bun run benchmark`               | Five-minute synthetic worklet runs at two sample rates and five delays. Writes `reports/replay.json`                                                            |
+| `bun run build`                   | Vite web bundles under `apps/*/dist`, notices and inventories. Requires the host Cargo dependencies in cache                                                    |
+| `bun run build:studio`            | Tauri release binary under `target/release`                                                                                                                     |
+| `bun run bundle:deb`              | Unsigned Linux package under `target/release/bundle/deb`                                                                                                        |
+| `bash tests/desktop/package.sh`   | Launch an extracted Debian package on a temporary X display and capture `reports/desktop.png` for inspection. Requires FFmpeg and the desktop test dependencies |
 
 Use `bun x playwright install chromium` if needed or point `CHROMIUM_PATH` to a compatible executable. Native tests run on the Tauri system webview. A fresh copy of the app has no remote provider enabled.
 
@@ -116,10 +120,38 @@ Use `bun x playwright install chromium` if needed or point `CHROMIUM_PATH` to a 
 
 `bun run test:live` is separate. It requires the OS opt-in `AV_PAID_SMOKE=accept-one-session`, authorized project access and a configured budget. It attempts one billable, silent WebRTC session and closes it. The browser watchdog is 30 seconds. This does not enforce a dollar limit or evaluate voice quality. For conversation testing follow the [five-minute protocol](specs/001-spec-first-implementation.md#five-minute-script) with a consenting participant and local capture.
 
-## Code, assets and rights
+## Principles of Participation
+
+Everyone is invited and welcome to contribute: open issues, propose pull requests, share ideas, or help improve documentation. Participation is open to all, regardless of background or viewpoint.
+
+This project follows the [FOSS Pluralism Manifesto](./FOSS_PLURALISM_MANIFESTO.md), which affirms respect for people, freedom to critique ideas, and space for diverse perspectives.
+
+## License and Copyright
+
+Copyright (c) 2026, Iwan van der Kleijn
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 [MIT](LICENSE) covers original code. [Asset descriptors](models/assets.json) cover the included procedural head and synthetic rehearsal clips. The [Studio model register](models/vision.json) records the separately licensed MediaPipe assets. No DECA or FLAME model files are required or distributed. A file's asset credits and a person's permission have independent scopes. The software licence does not grant likeness, third-party model or hosted service rights.
 
 Use `bun scripts/demo.ts` to regenerate Mira. The optional `python3 scripts/fixtures.py` uses a local eSpeak NG library to render the original text to PCM. Listen to and review regenerated fixtures before refreshing the recorded hashes. The release build fails if registered bytes change. Use `bun scripts/schemas.ts` after deliberate format changes and run the compatibility suite. The [format sources](packages/avatar-format) enforce semantic and binary checks beyond the JSON schemas.
 
 See the [implementation spec](specs/001-spec-first-implementation.md) and [original product blueprint](specs/docs/Assemblavatar.json).
+
+### Author's Avatar — Non-Commercial Use License
+
+Copyright © 2026 Iwan van der Kleijn. All rights reserved.
+
+The file `avatars/soyrochus.avatar` depicts the likeness of the author of Assemblavatar, Iwan van der Kleijn, and is expressly excluded from the project's MIT License.
+
+The author grants permission to freely use, reproduce, modify and redistribute this avatar for non-commercial purposes, including personal, educational, research, artistic and experimental use, subject to the following conditions.
+
+- **Attribution.** Appropriate credit must be given to Iwan van der Kleijn and the Assemblavatar project.
+- **No commercial use.** The avatar may not be used for commercial purposes, advertising, marketing, product promotion or the promotion of any commercial interest.
+- **No political use.** The avatar may not be used to promote, endorse, oppose or otherwise support any political party, candidate, movement, campaign, ideology or political cause.
+- **No impersonation or misrepresentation.** The avatar may not be used to deceive others or to suggest that the author has made statements, expressed opinions or endorsed activities that he has not personally authorized.
+- **Preservation of terms.** These conditions apply equally to modified versions, derivative works and generated audiovisual content featuring the author's likeness. Redistributed copies of the avatar must retain this license notice.
+
+The author retains all applicable rights to his name, image, likeness and identity. No permission beyond that expressly granted above is implied.
+
+These restrictions apply exclusively to the author's avatar and do not affect the MIT License governing the Assemblavatar software.

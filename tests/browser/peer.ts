@@ -14,9 +14,21 @@ declare global {
 export async function voiceTest(page: Page) {
   // Both ends are synthesized locally. No system microphone or provider is involved.
   const voices: (string | undefined)[] = []
+  const previews: string[] = []
   await page.route("**/api/v1/capabilities", (route) =>
-    route.fulfill({ json: { lookaheadMs: 80, liveAvailable: true, defaultVoice: "echo" } }),
+    route.fulfill({
+      json: { lookaheadMs: 80, liveAvailable: true, defaultVoice: "echo", voicePreview: true },
+    }),
   )
+  await page.route("**/api/v1/live/voice-preview", async (route) => {
+    const body = route.request().postDataJSON()
+    assert.deepEqual(Object.keys(body), ["voice"])
+    previews.push(body.voice)
+    if (body.voice === "ash") return route.fulfill({ status: 429 })
+    if (body.voice === "halo") await page.waitForTimeout(500)
+    const samples = Int16Array.from({ length: 24000 }, (_, i) => 4800 * Math.sin(i * 0.1))
+    await route.fulfill({ contentType: "audio/pcm", body: Buffer.from(samples.buffer) })
+  })
   await page.route("**/api/v1/live/sessions", async (route) => {
     const { offerSdp, voice } = route.request().postDataJSON()
     voices.push(voice)
@@ -66,20 +78,60 @@ export async function voiceTest(page: Page) {
           if (msg.type === "session.close") send("session.closed")
           else send(msg.type + "d", msg.event_id)
         }
+        channel.onclose = () => {
+          pc.close()
+          void context.close()
+        }
       }
       return local.stream
     }
   })
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click()
-  const status = (name: string) => page.locator(".badge").filter({ hasText: name }).waitFor()
+  const status = async (name: string) => {
+    try {
+      await page.locator(".badge").filter({ hasText: name }).waitFor()
+    } catch (error) {
+      console.error(
+        "Local peer status",
+        await page.evaluate(() => ({
+          badge: document.querySelector(".badge")?.textContent,
+          error: document.querySelector(".alert")?.textContent,
+          connection: window.testPeer?.pc.connectionState,
+          channel: window.testPeer?.data?.readyState,
+        })),
+      )
+      throw error
+    }
+  }
   await click("Demo")
   await click("Live call")
   const picker = page.getByRole("combobox", { name: "Live call voice" })
   await picker.getByText("Default · Echo").waitFor({ state: "attached" })
   assert.equal(await picker.inputValue(), "")
+  assert.equal(await picker.locator("option[value=vesper]").innerText(), "Vesper · British · Masculine")
+  assert.equal(await picker.locator("option[value=halo]").innerText(), "Halo · British · Feminine")
+  await click("Preview voice")
+  await page.getByRole("button", { name: "Stop preview" }).waitFor()
+  await page.getByRole("button", { name: "Preview voice" }).waitFor()
+  assert.deepEqual(previews, ["echo"])
+  await picker.selectOption("ash")
+  await click("Preview voice")
+  await page.getByText(/Preview limit reached/).waitFor()
+  await picker.selectOption("halo")
+  const loading = page.waitForRequest("**/api/v1/live/voice-preview")
+  await click("Preview voice")
+  await loading
+  await click("Cancel preview")
+  await picker.selectOption("")
   await click("Settings")
+  await page.getByRole("dialog").getByRole("button", { name: "Preview voice" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Stop preview" }).waitFor()
   await page.getByRole("dialog").getByRole("combobox").selectOption("cedar")
+  await page.getByRole("dialog").getByRole("button", { name: "Preview voice" }).waitFor()
   await click("Close")
+  assert.deepEqual(previews, ["echo", "ash", "halo"])
+  assert.deepEqual(voices, [])
+  assert(await page.evaluate(() => !window.testPeer))
   assert.equal(await picker.inputValue(), "cedar")
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
   await page.evaluate(() => {
@@ -95,6 +147,7 @@ export async function voiceTest(page: Page) {
   await click("Start call")
   await status("Listening")
   assert.deepEqual(voices, ["cedar"])
+  assert.equal(await page.getByRole("button", { name: "Preview voice" }).count(), 0)
   await page.getByRole("combobox", { name: "Voice for next call" }).selectOption("")
   await page.getByText("This call uses Cedar.").waitFor()
   await status("Listening")

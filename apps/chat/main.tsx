@@ -29,6 +29,7 @@ import { Player, clips, type Cue } from "@av/audio"
 import { capabilities, type Capabilities, type LiveVoice } from "@av/protocol"
 import { Call, type Caption } from "./live"
 import { useVoicePreference, VoicePicker } from "./voice"
+import { useVoicePreview } from "./preview"
 import "./chat.css"
 function Chat() {
   const [avatar, show] = useState<Avatar>(),
@@ -54,7 +55,9 @@ function Chat() {
     latest = useRef(0),
     log = useRef<HTMLDivElement>(null)
   const playing = active !== null
+  const sample = useVoicePreview(view, voice.selected ?? cap.defaultVoice, volume, cap.lookaheadMs)
   function end(reason = "") {
+    sample.stop()
     player.current?.dispose()
     player.current = null
     call.current?.close()
@@ -69,6 +72,7 @@ function Chat() {
   }
   async function load(file?: File) {
     if (player.current) return
+    sample.stop()
     const id = ++latest.current
     try {
       if (file && file.size > MAX_ARCHIVE) throw Error("SIZE")
@@ -191,7 +195,9 @@ function Chat() {
     volumeTo(value)
     player.current?.setVolume(value)
   }
-  const voicePicker = <VoicePicker cap={cap} current={currentVoice} {...voice} />
+  const voicePicker = (
+    <VoicePicker cap={cap} current={currentVoice} sample={sample} ready={ready && !playing} {...voice} />
+  )
   return (
     <>
       <Header title="Avatar Chat">
@@ -236,7 +242,7 @@ function Chat() {
             <Stage
               ref={view}
               avatar={avatar}
-              player={player}
+              player={sample.phase === "idle" ? player : sample.player}
               options={{ expression, fixed, tilt: status === "Listening" ? 0.045 : -0.025 }}
               onReady={() => mark(true)}
               lost={() => {
@@ -422,7 +428,13 @@ function Chat() {
         </footer>
       </main>
       {modal && (
-        <Modal title={modal} close={() => dialog("")}>
+        <Modal
+          title={modal}
+          close={() => {
+            sample.stop()
+            dialog("")
+          }}
+        >
           {modal === "Settings" ? (
             <>
               {voicePicker}
@@ -438,6 +450,7 @@ function Chat() {
               <button
                 className="btn"
                 onClick={() => {
+                  sample.stop()
                   view.current?.reset()
                   dialog("")
                 }}
@@ -445,7 +458,13 @@ function Chat() {
                 <Check size={17} />
                 Reset camera
               </button>
-              <button className="link" onClick={() => dialog("Voice setup")}>
+              <button
+                className="link"
+                onClick={() => {
+                  sample.stop()
+                  dialog("Voice setup")
+                }}
+              >
                 Voice setup <ChevronRight size={16} />
               </button>
             </>

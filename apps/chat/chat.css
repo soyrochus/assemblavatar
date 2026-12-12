@@ -206,37 +206,56 @@
   font-size: 14px;
   font-weight: 620;
 }
-.voice-picker span {
+.voice-field {
   position: relative;
   display: flex;
   align-items: center;
   margin-top: 7px;
+  padding: 12px 35px 12px 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  font-weight: 540;
 }
-.voice-picker svg {
+.voice-field:focus-within {
+  outline: 3px solid #ec8c2e;
+  outline-offset: 3px;
+}
+.voice-picker label svg {
   position: absolute;
   left: 14px;
   color: var(--accent);
   pointer-events: none;
 }
-.voice-picker svg:last-child {
+.voice-picker label svg:last-child {
   left: auto;
   right: 12px;
   color: var(--muted);
 }
 .voice-picker select {
-  appearance: none;
+  /* The visible label can wrap while the native menu keeps keyboard support. */
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   width: 100%;
-  min-width: 0;
-  padding: 12px 35px 12px 42px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: white;
+  height: 100%;
   cursor: pointer;
-  font-weight: 540;
-  text-overflow: ellipsis;
 }
-.voice-picker select:hover:enabled {
+.voice-field:hover {
   border-color: #bfb4f6;
+}
+.voice-picker .voice-preview {
+  color: var(--accent);
+  background: #f5f3ff;
+  border-color: #e4dfff;
+  width: 100%;
+  margin-top: 10px;
+}
+.voice-picker .voice-preview:hover:enabled {
+  background: var(--soft);
+}
+.voice-picker small[role="alert"] {
+  color: #a52649;
 }
 .voice-picker small,
 .demo-voice {

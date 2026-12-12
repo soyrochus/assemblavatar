@@ -452,13 +452,20 @@ The browser uses same-origin routes in production and a fixed development proxy 
 
 | Route | Request | Success | Constraints |
 | --- | --- | --- | --- |
-| `GET /api/v1/capabilities` | No body | `200` with `liveAvailable`, `lookaheadMs` and `defaultVoice` | Return the configured preset ID only if listed in the shared voice catalogue, otherwise null. Fall back to local preview and 80 ms offline if unreachable. |
+| `GET /api/v1/capabilities` | No body | `200` with `liveAvailable`, `lookaheadMs`, `defaultVoice` and `voicePreview` | Return the configured preset ID only if listed in the shared voice catalogue, otherwise null. Fall back to local preview and 80 ms offline if unreachable. |
+| `POST /api/v1/live/voice-preview` | JSON `{"voice":"halo"}` | `200` with up to six seconds of mono PCM16LE at 24 kHz | Require a listed voice ID. Use the same origin and access checks as a call. Limit previews to five per minute per user, with shared IP and project limits. |
 | `POST /api/v1/live/sessions` | JSON `{"offerSdp":"…"}` with optional `voice` preset ID | `201` with `{"sessionId":"…","answerSdp":"…"}` | Validate the optional voice against the shared catalogue. Authenticate and authorize caller, validate origin, cap body at 64 KiB, enforce session creation limits, return `Cache-Control: no-store`. |
 | `GET /healthz` | No body | `200` with `{"ok":true}` | Process liveness only. No configuration or upstream details. |
 
 Initial hosted deployments use a trusted same-origin authentication layer with a verified subject and CSRF protection. Reject missing identity on hosted session creation. Permit local development without an account on loopback with an exact origin check. Do not rely on CORS alone. Start with five session creation attempts per minute per subject and bounded per-IP and project quotas. Set provider budget limits. Cap broker requests at ten seconds. Never retry a billable creation automatically after an ambiguous failure.
 
 **Errors** use `{"error":{"code":"LIVE_UNAVAILABLE","retryable":false,"requestId":"…"}}`. Use 400 for invalid SDP shape, 401/403 for authorization or origin, 413 for size, 429 with retry guidance for quotas, 503 for missing configuration, 502 for provider rejection and 504 for timeouts. Avoid raw upstream bodies, offers, answers, tokens and provider IDs in errors and logs.
+
+### Voice samples
+
+Show regional influence and presentation where [documented by OpenAI](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Leave unspecified presentations unlabelled. The user must choose **Preview voice** to request a sample. Display the cost notice in advance and disable sampling while a call or demo is active.
+
+Use the configured model and selected preset over a [primary WebSocket](https://developers.openai.com/api/reference/resources/live/primary-websocket). Send a fixed greeting instruction and silent audio frames from the broker. Accept no user prompt, microphone stream or avatar data. Close on quiet after speech, cancellation, error, the sample length cap or a ten-second timeout. Keep successful samples only in tab memory for replay through the normal player. Return `Cache-Control: no-store`. Never retry automatically.
 
 ### Establishing and closing a call
 

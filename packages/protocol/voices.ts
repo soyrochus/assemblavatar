@@ -17,50 +17,61 @@ export const voiceGroups = {
     ["verse", "Verse"],
   ],
   English: [
-    ["pearl", "Pearl · Australian"],
-    ["quartz", "Quartz · Australian"],
-    ["ripple", "Ripple · Australian"],
-    ["halo", "Halo · British"],
-    ["vesper", "Vesper · British"],
-    ["willow", "Willow · Irish"],
-    ["stone", "Stone · Irish"],
-    ["gleam", "Gleam · North American"],
-    ["meridian", "Meridian · North American"],
-    ["beacon", "Beacon · Filipino"],
-    ["delta", "Delta · Southern US"],
-    ["cinder", "Cinder · Southern US"],
+    ["pearl", "Pearl · Australian", "Feminine"],
+    ["quartz", "Quartz · Australian", "Feminine"],
+    ["ripple", "Ripple · Australian", "Masculine"],
+    ["halo", "Halo · British", "Feminine"],
+    ["vesper", "Vesper · British", "Masculine"],
+    ["willow", "Willow · Irish", "Feminine"],
+    ["stone", "Stone · Irish", "Masculine"],
+    ["gleam", "Gleam · North American", "Feminine"],
+    ["meridian", "Meridian · North American", "Masculine"],
+    ["beacon", "Beacon · Filipino", "Masculine"],
+    ["delta", "Delta · Southern US", "Feminine"],
+    ["cinder", "Cinder · Southern US", "Masculine"],
   ],
   French: [
-    ["brise", "Brise"],
-    ["sillage", "Sillage"],
+    ["brise", "Brise", "Feminine"],
+    ["sillage", "Sillage", "Masculine"],
   ],
   German: [
-    ["flitz", "Flitz"],
-    ["juni", "Juni"],
-    ["nuri", "Nuri"],
+    ["flitz", "Flitz", "Masculine"],
+    ["juni", "Juni", "Feminine"],
+    ["nuri", "Nuri", "Feminine"],
   ],
-  Hindi: [["nira", "Nira"]],
+  Hindi: [["nira", "Nira", "Feminine"]],
   Japanese: [
-    ["harema", "Harema"],
-    ["shida", "Shida"],
+    ["harema", "Harema", "Feminine"],
+    ["shida", "Shida", "Masculine"],
   ],
-  Korean: [["noeul", "Noeul"]],
+  Korean: [["noeul", "Noeul", "Feminine"]],
   Portuguese: [
-    ["bossa", "Bossa · Brazilian"],
-    ["tempo", "Tempo · Brazilian"],
+    ["bossa", "Bossa · Brazilian", "Feminine"],
+    ["tempo", "Tempo · Brazilian", "Masculine"],
   ],
   Spanish: [
-    ["calandria", "Calandria · Argentine"],
-    ["compas", "Compás · Argentine"],
-    ["hornero", "Hornero · Argentine"],
-    ["destello", "Destello · Mexican"],
-    ["luciernaga", "Luciérnaga · Mexican"],
+    ["calandria", "Calandria · Argentine", "Feminine"],
+    ["compas", "Compás · Argentine", "Masculine"],
+    ["hornero", "Hornero · Argentine", "Masculine"],
+    ["destello", "Destello · Mexican", "Masculine"],
+    ["luciernaga", "Luciérnaga · Mexican", "Feminine"],
   ],
 } as const
 
-const presets = Object.values(voiceGroups).flat()
-export const liveVoice = z.enum(presets.map(([id]) => id))
+const presets = Object.entries(voiceGroups).flatMap(([group, voices]) =>
+  voices.map(([id, label, presentation]) => ({
+    id,
+    name: label.split(" · ")[0],
+    label: presentation ? label + " · " + presentation : label,
+    presentation,
+    language: group === "Standard" ? "English" : group,
+  })),
+)
+export const liveVoice = z.enum(presets.map(({ id }) => id))
 export type LiveVoice = z.infer<typeof liveVoice>
+export function voiceInfo(id: LiveVoice) {
+  return presets.find((voice) => voice.id === id)!
+}
 export function voiceName(id: LiveVoice) {
-  return presets.find(([key]) => key === id)![1].split(" · ")[0]
+  return voiceInfo(id).name
 }
