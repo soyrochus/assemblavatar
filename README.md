@@ -1,6 +1,6 @@
 # Assemblavatar
 
-Studio edits a 3D head and writes a portable `.avatar` file. Chat opens the file locally, animates it from audio and offers either a scripted demo or a GPT-Live call. Both use the same TypeScript animation engine and Three.js renderer. This is a working development preview. See [verification and limitations](specs/decisions/0001-preview.md) for what has actually been exercised.
+Studio creates a talking 3D portrait from your photos. Start with one front view, optionally refine the appearance with OpenAI and export a portable `.avatar` file. Chat opens it locally and animates it from audio during a scripted demo or a GPT-Live call. Both apps use the same TypeScript animation engine and Three.js renderer. This is a development preview. See the [photo workflow and limitations](specs/decisions/0002-photo-studio.md).
 
 ## Run locally
 
@@ -20,36 +20,39 @@ You can invoke the scripts by path from another trusted directory. They read `.e
 
 ### Prerequisites and development commands
 
-On Ubuntu x86-64 install Bun 1.4.0, rustup with Rust 1.100.0, a native compiler, pkg-config, OpenSSL, GTK 3 and WebKitGTK 4.1 development libraries. The [Linux test workflow](.github/workflows/check.yml) lists the build packages. Use a graphical session with WebGL 2 for the editor. The first dependency installation needs registry access or a populated cache.
+On Ubuntu x86-64 install Bun 1.4.0, rustup with Rust 1.100.0, a native compiler, pkg-config, OpenSSL, GTK 3 and WebKitGTK 4.1 development libraries. The [Linux test workflow](.github/workflows/check.yml) lists the build packages. Use a graphical session with WebGL 2 for the editor. The first dependency installation needs registry access or a populated cache. Studio development and builds fetch two [pinned MediaPipe models](models/vision.json) from Google if missing. The installer contains the verified models. No downloads are required for local creation in the installed app.
 
 ```sh
 bun install --frozen-lockfile
+bun run setup:vision
 cargo build --workspace --locked
 bun run dev
 ```
 
-Open [Chat](http://localhost:5173) and choose **Play demo**. Switch questions during playback or turn captions on. Start `bun run dev:studio` in another terminal for the desktop editor. For browser-only inspection, `bun run dev:studio:web` serves a [Studio preview](http://localhost:5174) with calibration and file downloads. Native projects, fitting and image editing require the desktop application.
+Open [Chat](http://localhost:5173) and choose **Play demo**. Switch questions during playback or turn captions on. Start `bun run dev:studio` in another terminal for the desktop editor. For browser-only inspection, `bun run dev:studio:web` serves a [Studio preview](http://localhost:5174) with photo import, local reconstruction, calibration and export. Use desktop Studio for saved projects, advanced manual fitting and OpenAI edits.
 
 `bun run dev` runs the loopback session broker and Chat. To manage them separately use `bun run dev:chat` and `bun run dev:server`. Chat without a broker still supports file preview and demo speech. Stop a running development server with Ctrl+C before starting another instance on the same port.
 
 ### Try a round trip
 
-1. Open Studio. Edit the alias next to the **Demo head** label. Choose Smile and change a slider. Drag to orbit, scroll to zoom, try Mesh and switch back to Front. Play the calibration clip. Test Vowel O, lip closure and both blinks.
+1. Open Studio. Use **Choose photos** and **Create 3D avatar** or **Try demo** for a supplied example. Edit the alias, choose **Smile** and change a slider. Drag to orbit, scroll to zoom, try Mesh and switch back to Front. Play the calibration clip. Test Vowel O, lip closure and both blinks.
 2. Select **Export avatar**. Review the notices and the fitted mouth contact measurements where available. Confirm only the checks and permissions that apply. Save the file.
 3. In Chat, choose **Load avatar** or drop the file. The model stays local. Use **Avatar details** to inspect credits or restore the original demo. A ready-made [demo package](apps/chat/public/mira.avatar) is included.
 4. For a live call, configure the broker, restart it and choose **Live call**. Start and end a call deliberately. Use the mute button to stop live microphone transmission. Audio, captions and the browser copy of the avatar are transient. Charges and provider data policies can apply.
 
-### Experimental photo fitting
+### Create from photos
 
-In desktop Studio choose **References**. Use only material you have permission to process. Choose a front view, centre the head and correct the nine points in the indicated order. Left and right here refer to the displayed image. Click to place a point or enter its pixel coordinates. Add extra real views with a signed yaw estimate. Use positive yaw when the nose moves toward screen right. Reserve an independent **Evaluation** view to score the fit. Do not mix subjects. The user must check quality, visible features and the number of people.
+1. Choose or drop up to eight JPEG or PNG photos of one person. Confirm you have permission to use their likeness. The first is the front view. Choose a well-lit photo taken at eye level, with eyes open and lips gently closed. Use the role menu to change the front view or mark a photo as an expression or evaluation reference.
+2. **Keep likeness** starts from the original photo. For an optional edit in desktop Studio, select **Improve the portrait** to adjust lighting, colour and background. Choose **Make changes** to write a specific request, such as “Give me short silver hair and keep my glasses and freckles.”
+3. Review the photos selected for the edit. The current appearance is the primary reference. You can add up to three more original front or side views. Confirm the selection and choose **Generate preview**. Each request also needs approval in the desktop dialog. Review the result beside the input and discard or accept it. You can save the generated PNG or select the original front photo and choose **Use for appearance** to switch back.
+4. You can request additional side views or expressions one at a time. Generated angles are estimates for visual review. Only real, sufficiently turned views contribute to depth. Expression references guide individual movement presets. Evaluation views stay out of automatic fitting and remote edits.
+5. Choose **Create 3D avatar** and play the speech preview. Check the smile, teeth, blinks and a slight turn before exporting. Use **Photos** to revisit the references. For the earlier stylised template and manual landmark comparison, use **Advanced · manual fitting** in desktop Studio.
 
-**Fit neutral head** estimates proportions and the local colour palette on the original stylised template. View the side profile, inspect the front overlay and adjust expressions. **Rig details** shows each view's alignment error. With extra angles and an Evaluation view it also compares a front-only fit to the combined fit on that withheld view. The scores are saved with the private project. Lower error indicates closer landmark alignment. Judge resemblance separately.
+The portrait looks best from the front. Facial depth, the outline of hair and clothing, teeth and movement are approximations. The avatar contains an identifiable texture that recipients can extract. Check the outline for unwanted details and share only with permission. Use the matching version of Chat to open these files.
 
-Groups of corresponding skin colours are sampled locally. The source remains in memory by default. Editing fitted identity references requires a new fit or discarding those edits. An Expression reference proposes a control strength after manual review. Synthetic candidates can only serve as expression references.
+**Save** stores private, immutable revisions under the platform's local app data path for `com.assemblavatar.studio/projects`. On Linux this normally resolves to `~/.local/share/com.assemblavatar.studio/projects`. A saved project can contain a sensitive likeness. It is local and is not encrypted by Studio. Optionally store sanitized real crops in one expiring sidecar for 24 hours or seven days. Expiry is enforced on loading and during periodic cleanup while running. **Avatar details** permits source purge or revocation and project removal. **Projects** lists saved avatars and permits deletion. Deleting a project cannot remove external originals, exports, backups or material already transmitted.
 
-**Save** stores private, immutable revisions under the platform's local app data path for `com.assemblavatar.studio/projects`. On Linux this normally resolves to `~/.local/share/com.assemblavatar.studio/projects`. A saved project can contain a sensitive likeness. It is local and is not encrypted by Studio. Optionally store sanitized real crops in one expiring sidecar for 24 hours or seven days. Expiry is enforced on loading and during periodic cleanup while running. **Rig details** permits source purge or revocation and project removal. **Projects** lists saved heads and permits deletion. Deleting a project cannot remove external originals, exports, backups or material already transmitted.
-
-The optional image-edit action requires an enabled model, a credential in the native process and separate consent for a specific crop. It sends one sanitized crop to OpenAI Images after confirmation. Closing the review can discard the result but cannot retract a sent request. Never paste an API key into the editor or Chat.
+Desktop Studio sends only the selected, re-encoded images and edit instructions to OpenAI after confirmation. The images can include visible backgrounds. Charges may apply. Discarding a result cannot retract a request. Never paste an API key into the editor or Chat.
 
 ## Configuration
 
@@ -67,7 +70,7 @@ Each host resolves its own applicable keys independently at startup. The first p
 
 An explicitly empty `OPENAI_API_KEY` disables provider access in that process even when a lower source contains a key. No key is required for local work. Keep secrets private to the account running the app. Use a trusted working directory. Never use a `VITE_` variable for a secret. The [dotenv example](.env.example) lists the recognized keys. The [settings registry](packages/config/settings.json) includes defaults and limits. Restart after changing settings. An installed desktop shortcut may use a different working directory from a terminal.
 
-A minimal TOML example follows. Replace the placeholder privately. An image model is optional and must support the image edits endpoint.
+Desktop Studio uses `gpt-image-2.5-sunburst` by default when a key is available. You can set `OPENAI_IMAGE_MODEL` to another [compatible image editing model](https://developers.openai.com/api/reference/resources/images/methods/edit) or an empty string to disable editing. Replace the TOML placeholder privately.
 
 ```toml
 OPENAI_API_KEY = "replace-locally"
@@ -83,6 +86,7 @@ For the broker, the development origin defaults to `http://localhost:5173`. For 
 
 | Command | Result |
 | --- | --- |
+| `bun run setup:vision` | Prepare the two verified face models before running checks in a fresh checkout |
 | `bun run check` | TypeScript, lint, formatting, schema drift, registered assets, generator and workspace checks |
 | `bun run test:unit` | Offline component and integration cases |
 | `cargo test --workspace --locked` | Native configuration, fitting, image, revision and expiry cases |
@@ -104,12 +108,12 @@ Use `bun x playwright install chromium` if needed or point `CHROMIUM_PATH` to a 
 - For a missing 3D view check WebGL 2 support, graphics acceleration and the system WebKitGTK version, then choose **Retry**. For voice, use HTTPS or localhost and check the browser's audio and microphone permissions.
 - To import a raw GLB, use indexed triangles, embedded material data and named morph targets for `jawOpen`, `lipClose`, `lipRound`, `lipSpread`, `smile`, `blinkL` and `blinkR`. The [GLB reader](packages/avatar-format/glb.ts) lists the supported subset. No additional face model installation is needed.
 
-`bun run test:live` is separate. It requires the OS opt-in `AV_PAID_SMOKE=accept-one-session`, authorized project access and a configured budget. It attempts one billable, silent WebRTC session and closes it. The browser watchdog is 30 seconds. This does not enforce a dollar limit or evaluate voice quality. For conversation testing follow the [five-minute protocol](specs/implementation.md#five-minute-script) with a consenting participant and local capture.
+`bun run test:live` is separate. It requires the OS opt-in `AV_PAID_SMOKE=accept-one-session`, authorized project access and a configured budget. It attempts one billable, silent WebRTC session and closes it. The browser watchdog is 30 seconds. This does not enforce a dollar limit or evaluate voice quality. For conversation testing follow the [five-minute protocol](specs/001-spec-first-implementation.md#five-minute-script) with a consenting participant and local capture.
 
 ## Code, assets and rights
 
-[MIT](LICENSE) covers original code. [Asset descriptors](models/assets.json) cover the included procedural head and synthetic rehearsal clips. No DECA or FLAME model files are required or distributed. A file's asset credits and a person's permission have independent scopes. The software licence does not grant likeness, third-party model or hosted service rights.
+[MIT](LICENSE) covers original code. [Asset descriptors](models/assets.json) cover the included procedural head and synthetic rehearsal clips. The [Studio model register](models/vision.json) records the separately licensed MediaPipe assets. No DECA or FLAME model files are required or distributed. A file's asset credits and a person's permission have independent scopes. The software licence does not grant likeness, third-party model or hosted service rights.
 
 Use `bun scripts/demo.ts` to regenerate Mira. The optional `python3 scripts/fixtures.py` uses a local eSpeak NG library to render the original text to PCM. Listen to and review regenerated fixtures before refreshing the recorded hashes. The release build fails if registered bytes change. Use `bun scripts/schemas.ts` after deliberate format changes and run the compatibility suite. The [format sources](packages/avatar-format) enforce semantic and binary checks beyond the JSON schemas.
 
-See the [implementation spec](specs/implementation.md) and [original product blueprint](specs/docs/Assemblavatar.json).
+See the [implementation spec](specs/001-spec-first-implementation.md) and [original product blueprint](specs/docs/Assemblavatar.json).

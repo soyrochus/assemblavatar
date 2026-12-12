@@ -10,7 +10,13 @@ export type SceneOptions = {
   fixed?: boolean
   tilt?: number
 }
-type Layer = { root: T.Group; meshes: [T.Mesh, number][]; runtime: AvatarRuntime; size: number }
+type Layer = {
+  root: T.Group
+  meshes: [T.Mesh, number][]
+  runtime: AvatarRuntime
+  size: number
+  portrait: boolean
+}
 function cleanup(layer: Layer) {
   layer.runtime.dispose()
   for (const [mesh] of layer.meshes) {
@@ -25,11 +31,18 @@ function cleanup(layer: Layer) {
 }
 async function load(avatar: Avatar) {
   const manager = new T.LoadingManager()
+  let textureFailed = false
+  manager.onError = () => {
+    textureFailed = true
+  }
   manager.setURLModifier((path) => {
     if (!path.startsWith("blob:")) throw Error("EXTERNAL_RESOURCE")
     return path
   })
   const gltf = await new GLTFLoader(manager).parseAsync(avatar.glb.slice().buffer, "")
+  // GLTFLoader may resolve after a failed texture request, leaving a blank face.
+  if (textureFailed) throw Error("The avatar texture could not be loaded.")
+  const portrait = avatar.assets.some((a) => a.id === "av-portrait-1")
   const meshes: [T.Mesh, number][] = []
   const root = new T.Group()
   root.add(gltf.scene)
@@ -37,6 +50,18 @@ async function load(avatar: Avatar) {
     if (obj instanceof T.Mesh) {
       const assoc = gltf.parser.associations.get(obj)
       if (assoc?.meshes === undefined) throw Error("Missing binding")
+      // Portrait materials already contain light and colour from the photograph.
+      if (portrait && obj.material.map) {
+        const material = obj.material
+        obj.material = new T.MeshBasicMaterial({
+          alphaTest: material.alphaTest,
+          alphaToCoverage: true,
+          map: material.map,
+          side: T.DoubleSide,
+          vertexColors: material.vertexColors,
+        })
+        material.dispose()
+      }
       meshes.push([obj, assoc.meshes])
     }
   })
@@ -46,11 +71,13 @@ async function load(avatar: Avatar) {
   const center = box.getCenter(new T.Vector3())
   const bust = avatar.assets.some((a) => a.id === "av-mira-1")
   if (bust) center.y = box.max.y - ext.y * 0.44
+  if (portrait) center.y += ext.y * 0.036
   gltf.scene.position.sub(center)
   return {
     root,
+    portrait,
     meshes,
-    size: Math.max(ext.y * (bust ? 0.9 : 1.13), ext.x * 0.95),
+    size: Math.max(ext.y * (bust ? 0.9 : portrait ? 0.94 : 1.13), ext.x * 0.95),
     runtime: new AvatarRuntime(avatar),
   }
 }
@@ -204,7 +231,9 @@ export class Viewport {
     this.camera.aspect = w / h
     this.camera.near = l.size * 0.05
     this.camera.far = l.size * 20
-    this.camera.position.z = (l.size * 2.35) / Math.min(1, this.camera.aspect * 1.35)
+    this.camera.fov = l.portrait ? 8 : 26
+    this.camera.position.z =
+      (l.size * (l.portrait ? 7.72 : 2.35)) / Math.min(1, this.camera.aspect * 1.35)
     this.camera.zoom = (o.zoom ?? 1) * this.zoom
     this.camera.updateProjectionMatrix()
     this.renderer.render(this.scene, this.camera)

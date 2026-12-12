@@ -1,6 +1,6 @@
 import { useState, useRef } from "react"
 import { invoke } from "@tauri-apps/api/core"
-import { ImagePlus, Trash2, RotateCw, Plus, Minus, Sparkles } from "lucide-react"
+import { ImagePlus, Trash2, RotateCw, Plus, Minus } from "lucide-react"
 import { pixels } from "@av/avatar-format"
 import { Modal } from "@av/ui"
 import type { Fit } from "./rig"
@@ -20,6 +20,9 @@ export type RefPhoto = {
   marks: Point[]
   yaw: number
   synthetic: boolean
+  pose?: string
+  chosen?: boolean
+  origin?: string
 }
 type Result = Fit & { residuals: number[]; iterations: number }
 const labels = [
@@ -44,7 +47,7 @@ const defaults = [
   [0.81, 0.47],
   [0.5, 0.11],
 ]
-async function photo(
+export async function photo(
   source: Blob,
   role: string,
   rotate = false,
@@ -84,8 +87,8 @@ async function photo(
     bmp.close()
   }
 }
-const body = (p: RefPhoto) => p.src.substring(p.src.indexOf(",") + 1)
-const pngBlob = (data: string) =>
+export const body = (p: RefPhoto) => p.src.substring(p.src.indexOf(",") + 1)
+export const pngBlob = (data: string) =>
   new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" })
 const marks = (p: RefPhoto) => ({ marks: p.marks, yaw: p.yaw })
 export type FitReport = {
@@ -119,7 +122,6 @@ export async function estimate(refs: RefPhoto[], token: string, active: () => bo
   return { result, report }
 }
 export function Photos({
-  editing,
   close,
   refs,
   change,
@@ -128,7 +130,6 @@ export function Photos({
   consent,
   agree,
 }: {
-  editing: boolean
   close: () => void
   refs: RefPhoto[]
   change: (p: RefPhoto[]) => void
@@ -141,21 +142,18 @@ export function Photos({
     [point, choose] = useState(0),
     [error, fail] = useState(""),
     [busy, wait] = useState("")
-  const [confirm, approve] = useState(false),
-    [pose, pick] = useState("Smile")
+  const [pose, pick] = useState("Smile")
   const job = useRef(""),
     picker = useRef<HTMLInputElement>(null)
   const selectedRef = refs[selected],
     front = refs.find((r) => r.role === "Front")
   function update(p: RefPhoto) {
     change(refs.map((v, i) => (i === selected ? p : v)))
-    approve(false)
   }
   function add(p: RefPhoto) {
     change([...refs, p])
     select(refs.length)
     choose(0)
-    approve(false)
   }
   async function run(label: string, fn: (token: string) => Promise<void>) {
     fail("")
@@ -210,7 +208,7 @@ export function Photos({
     close()
   }
   return (
-    <Modal title="Reference views" close={end}>
+    <Modal title="Manual fitting · stylised head" close={end}>
       {!native && (
         <p>
           Fitting and optional image editing are available in desktop Studio. This browser preview
@@ -253,7 +251,6 @@ export function Photos({
               onClick={() => {
                 select(i)
                 choose(0)
-                approve(false)
               }}
             >
               <img src={p.src} alt={p.role} />
@@ -349,7 +346,6 @@ export function Photos({
                 onClick={() => {
                   change(refs.filter((_, i) => i !== selected))
                   select(0)
-                  approve(false)
                 }}
               >
                 <Trash2 size={17} />
@@ -416,61 +412,17 @@ export function Photos({
             {selectedRef.role === "Evaluation" && (
               <p>Withheld for scoring only. No pixels or landmarks from this view enter the fit.</p>
             )}
-            {(expressionView || (editing && selectedRef.role === "Front")) && (
+            {expressionView && (
               <>
-                <select
-                  aria-label="Expression"
-                  onChange={(e) => {
-                    approve(false)
-                    pick(e.target.value)
-                  }}
-                  value={pose}
-                >
+                <select aria-label="Expression" onChange={(e) => pick(e.target.value)} value={pose}>
                   {["Smile", "Vowel O", "Listening", "Blink"].map((v) => (
                     <option key={v}>{v}</option>
                   ))}
                 </select>
-                {expressionView ? (
-                  <>
-                    <p>
-                      Compare the expression to the original. Reject changes to identity. Lip width
-                      suggests the initial strength. Adjust with the inspector.
-                    </p>
-                    <button disabled={!front} className="btn" onClick={apply}>
-                      Accept expression
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={confirm}
-                        onChange={(e) => approve(e.target.checked)}
-                      />
-                      The subject agrees to send this crop to OpenAI once for a generated expression.
-                      Charges may apply.
-                    </label>
-                    <button
-                      className="btn"
-                      disabled={!confirm || refs.length === 8}
-                      onClick={() =>
-                        run("Generating", async (id) => {
-                          approve(false)
-                          const result = await invoke<string>("edit_expression", {
-                            image: body(selectedRef),
-                            pose,
-                          })
-                          const p = await photo(pngBlob(result), "Expression", false, 1, true)
-                          if (id === job.current) add(p)
-                        })
-                      }
-                    >
-                      <Sparkles size={16} />
-                      Suggest {pose}
-                    </button>
-                  </>
-                )}
+                <p>Compare the expression to the original. Lip width suggests the initial strength.</p>
+                <button disabled={!front} className="btn" onClick={apply}>
+                  Accept expression
+                </button>
               </>
             )}
           </>
@@ -488,7 +440,7 @@ export function Photos({
         </button>
       ) : (
         <button className="btn primary" disabled={!native || !front || !consent} onClick={fit}>
-          Fit neutral head
+          Build stylised head
         </button>
       )}
     </Modal>

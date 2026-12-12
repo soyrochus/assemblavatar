@@ -39,6 +39,7 @@ import { lipContact } from "./contact"
 import { makeHead } from "./rig"
 import { native, base64, Photos, type RefPhoto, type FitReport } from "./photos"
 import { type Entry, fresh, fromBase64, importFile } from "./projects"
+import { Create } from "./create"
 import "./studio.css"
 const labels: Partial<Record<Channel, string>> = {
   jawOpen: "Jaw opening",
@@ -53,7 +54,7 @@ type Edit = { controls: Controls; pose: string }
 const startEdit = (a: Avatar): Edit => ({ controls: a.controls, pose: "Neutral" })
 const original = makeHead()
 const views = ["Front", "Angle", "Mesh"]
-const closed = { lookaheadMs: 80, editing: false, valid: true, smoke: false }
+const closed = { lookaheadMs: 80, editing: false, imageModel: "", valid: true, smoke: false }
 const percent = (x: number) => (x * 100).toFixed(2) + "%"
 function Diagnostics({ report }: { report: FitReport }) {
   const v = report.heldOut
@@ -102,6 +103,7 @@ function Diagnostics({ report }: { report: FitReport }) {
   )
 }
 function Studio() {
+  const [creating, create] = useState(true)
   const [a, select] = useState(original),
     [entry, identify] = useState(fresh(original.name)),
     [list, show] = useState<Entry[]>([])
@@ -215,6 +217,7 @@ function Studio() {
     info = "",
   ) {
     stop()
+    create(false)
     invalidate(false)
     select(avatar)
     identify(meta)
@@ -292,7 +295,10 @@ function Studio() {
   useEffect(() => {
     if (native)
       invoke<typeof closed>("capabilities")
-        .then(configure)
+        .then((c) => {
+          configure(c)
+          if (c.smoke) create(false)
+        })
         .catch(() => fail("Native settings are unavailable."))
     return stop
   }, [])
@@ -425,7 +431,7 @@ function Studio() {
     mark(true)
     if (native && (await invoke<typeof closed>("capabilities")).smoke) {
       const { desktopSmoke } = await import("./smoke")
-      await desktopSmoke(scene.current!.runtime()!, await data())
+      await desktopSmoke(scene.current!.runtime()!, await data(), scene.current!)
     }
   }
   const bundled = a.assets[0].id === "av-mira-1"
@@ -445,285 +451,328 @@ function Studio() {
           <FolderOpen size={17} />
           Projects
         </button>
-        {native && (
-          <button
-            className="btn"
-            disabled={stale || busy || !entry.name.trim() || (saved && !entry.personal)}
-            onClick={() => (entry.personal && refs.length ? open("Save project") : run(save))}
-          >
-            <Save size={16} />
-            {saved ? "Saved" : "Save"}
+        {creating ? (
+          <button className="btn" onClick={() => create(false)}>
+            {a === original ? "Try demo" : "Back to editor"}
           </button>
+        ) : (
+          <>
+            {native && (
+              <button
+                className="btn"
+                disabled={stale || busy || !entry.name.trim() || (saved && !entry.personal)}
+                onClick={() => (entry.personal && refs.length ? open("Save project") : run(save))}
+              >
+                <Save size={16} />
+                {saved ? "Saved" : "Save"}
+              </button>
+            )}
+            <button
+              className="btn primary"
+              disabled={stale || !loaded || busy || !entry.name.trim()}
+              onClick={() => run(validate)}
+            >
+              <Download size={17} />
+              Export avatar
+            </button>
+          </>
         )}
-        <button
-          className="btn primary"
-          disabled={stale || !loaded || busy || !entry.name.trim()}
-          onClick={() => run(validate)}
-        >
-          <Download size={17} />
-          Export avatar
-        </button>
       </Header>
-      <main className="shell studio" inert={busy}>
-        {stale && (
-          <div className="alert">
-            Reference views changed. Refit the head or discard pending reference edits before export.
-            <button
-              onClick={() => {
-                setRefs([])
-                invalidate(false)
-                overlayOn(false)
-              }}
-            >
-              Discard edits
-            </button>
-          </div>
-        )}
-        {!modal && alert}
-        <div className="row title">
-          <div className="actions">
-            <input
-              className="name"
-              aria-label="Public alias"
-              maxLength={64}
-              value={entry.name}
-              onChange={(e) => {
-                identify({ ...entry, name: e.target.value })
-                resetChecks()
-              }}
-            />
-            <span>{entry.personal ? "Local fit" : bundled ? "Demo head" : "Imported"}</span>
-          </div>
-          <div className="actions">
-            <button className="icon" title="Undo" disabled={!past.length} onClick={() => restore(true)}>
-              <Undo2 size={18} />
-            </button>
-            <button
-              className="icon"
-              title="Redo"
-              disabled={!future.length}
-              onClick={() => restore(false)}
-            >
-              <Redo2 size={18} />
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                stop()
-                open("References")
-              }}
-            >
-              <ImagePlus size={16} />
-              References {refs.length || ""}
-            </button>
-          </div>
-        </div>
-        {!caps.valid && <div className="alert">Check local configuration. Remote edits disabled.</div>}
-        <div className="workbench">
-          <div className="workspace">
-            <Stage
-              player={player}
-              ref={scene}
-              avatar={evaluated}
-              options={{
-                expression: new Float32Array(expr),
-                zoom,
-                yaw: mode === "Angle" ? 0.8 : 0,
-                wire: mode === "Mesh",
-                fixed: false,
-                tilt: pose === "Listening" ? 0.055 : 0,
-              }}
-              onReady={ready}
-              lost={() => {
-                mark(false)
-                stop()
-              }}
-            >
-              <div className="viewbuttons seg">
-                {views.map((v) => (
-                  <button
-                    key={v}
-                    aria-pressed={mode === v}
-                    onClick={() => {
-                      view(v)
-                      scene.current?.reset()
-                    }}
-                  >
-                    {v === "Mesh" ? <Box size={15} /> : null}
-                    {v}
-                  </button>
-                ))}
-              </div>
-              {front && overlay && <img className="overlay" src={front.src} alt="Front comparison" />}
-              <div className="row camera glass">
-                <button aria-label="Zoom out" onClick={() => magnify(Math.max(0.6, zoom - 0.1))}>
-                  <Minus size={17} />
-                </button>
-                <button
-                  aria-label="Reset camera"
-                  onClick={() => {
-                    view("Front")
-                    magnify(1)
-                    scene.current?.reset()
-                  }}
-                >
-                  <Maximize2 size={15} />
-                </button>
-                <button aria-label="Zoom in" onClick={() => magnify(Math.min(2, zoom + 0.1))}>
-                  <Plus size={17} />
-                </button>
-                {front && <button onClick={() => overlayOn(!overlay)}>Overlay</button>}
-              </div>
-              <small className="drag">Drag to orbit · Scroll to zoom</small>
-            </Stage>
-            <div className="transport">
-              <div className="row">
-                <button
-                  className="listen"
-                  aria-label={playing ? "Pause speech" : "Preview speech"}
-                  disabled={!loaded}
-                  onClick={() => (playing ? stop() : previewClip(pos))}
-                >
-                  {playing ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
-                </button>
-                <div className="clip">
-                  <strong>Speech preview</strong>
-                  <small>Mo · Vowels · Smile</small>
-                </div>
-                <input
-                  aria-label="Playback position"
-                  type="range"
-                  min="0"
-                  max={length}
-                  step=".01"
-                  value={pos}
-                  onChange={(e) => {
-                    const time = +e.target.value
-                    tick(time)
-                    if (playing) void previewClip(time)
-                  }}
-                />
-                <output>{pos.toFixed(1)} s</output>
-                <select
-                  aria-label="Playback rate"
-                  value={speed}
-                  onChange={(e) => {
-                    stop()
-                    rate(+e.target.value)
-                  }}
-                >
-                  <option value="1">1×</option>
-                  <option value="0.5">0.5×</option>
-                </select>
-                <button
-                  title="Repeat"
-                  aria-pressed={loop}
-                  className="icon"
-                  onClick={() => repeat(!loop)}
-                >
-                  <RefreshCcw size={16} />
-                </button>
-              </div>
-            </div>
-          </div>
-          <section className="inspector">
-            <h2>
-              <SlidersHorizontal size={19} />
-              Inspector
-            </h2>
-            <h3>Pose presets</h3>
-            <div className="presets">
-              {Object.keys(c.presets).map((n) => (
-                <button
-                  key={n}
-                  aria-pressed={pose === n}
-                  onClick={() => {
-                    stop()
-                    apply({ ...edit, pose: n })
-                  }}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-            <div className="row">
-              <div className="seg">
-                <button aria-pressed={!limits} onClick={() => limit(false)}>
-                  Controls
-                </button>
-                <button aria-pressed={limits} onClick={() => limit(true)}>
-                  Limits
-                </button>
-              </div>
-              <button className="link" onClick={() => change(startEdit(a))}>
-                <RotateCcw size={14} />
-                Reset
+      {creating ? (
+        <Create
+          refs={refs}
+          consent={consent}
+          agree={() => permission(new Date().toISOString())}
+          change={(next) => {
+            if (entry.personal) invalidate(next.length > 0)
+            if (!next.length) overlayOn(false)
+            if (!next.length && !entry.personal) permission(null)
+            setRefs(next)
+          }}
+          caps={caps}
+          openAvatar={() => {
+            confirm(false)
+            open("Open avatar")
+          }}
+          advanced={() => open("References")}
+          accept={(avatar) => {
+            setDocument(
+              avatar,
+              entry.personal ? entry : fresh("My avatar", true),
+              consent,
+              "Photo-based avatar · Best viewed from the front",
+            )
+            setRefs(refs)
+            if (entry.personal) expire(expires)
+            status(false)
+          }}
+        />
+      ) : (
+        <main className="shell studio" inert={busy}>
+          {stale && (
+            <div className="alert">
+              Reference views changed. Refit the head or discard pending reference edits before export.
+              <button
+                onClick={() => {
+                  setRefs([])
+                  invalidate(false)
+                  overlayOn(false)
+                }}
+              >
+                Discard edits
               </button>
             </div>
-            {c.channels.map((ch, i) => {
-              const percent = Math.round((limits ? ch.max : expr[i]) * 100)
-              return (
-                <label className="slider" key={ch.id}>
-                  <span>{labels[ch.id] ?? ch.id}</span>
-                  <input
-                    aria-label={ch.id}
-                    type="range"
-                    min={limits ? 1 : 0}
-                    max={limits ? 100 : Math.round(ch.max * 100)}
-                    value={percent}
-                    onChange={(e) => setChannel(i, +e.target.value / 100)}
-                  />
-                  <input
-                    aria-label={ch.id + " percentage"}
-                    type="number"
-                    min={limits ? 1 : 0}
-                    max={100}
-                    value={percent}
-                    onChange={(e) => setChannel(i, Math.min(1, Math.max(0, +e.target.value / 100)))}
-                  />
-                  %
-                </label>
-              )
-            })}
-            <label className="check">
-              <input type="checkbox" checked={linked} onChange={(e) => link(e.target.checked)} />
-              Link eyelids
-            </label>
-            <div className="row bottom">
+          )}
+          {!modal && alert}
+          <div className="row title">
+            <div className="actions">
+              <input
+                className="name"
+                aria-label="Public alias"
+                maxLength={64}
+                value={entry.name}
+                onChange={(e) => {
+                  identify({ ...entry, name: e.target.value })
+                  resetChecks()
+                }}
+              />
+              <span>{entry.personal ? "Local fit" : bundled ? "Demo head" : "Imported"}</span>
+            </div>
+            <div className="actions">
+              <button
+                className="icon"
+                title="Undo"
+                disabled={!past.length}
+                onClick={() => restore(true)}
+              >
+                <Undo2 size={18} />
+              </button>
+              <button
+                className="icon"
+                title="Redo"
+                disabled={!future.length}
+                onClick={() => restore(false)}
+              >
+                <Redo2 size={18} />
+              </button>
               <button
                 className="btn"
                 onClick={() => {
                   stop()
-                  change({ ...edit, pose: "Neutral" })
+                  create(true)
                 }}
               >
-                <ScanFace size={16} />
-                Neutral
-              </button>
-              <button className="link" onClick={() => open("Rig details")}>
-                Rig details
-                <ChevronRight size={14} />
+                <ImagePlus size={16} />
+                Photos {refs.length || ""}
               </button>
             </div>
-          </section>
-        </div>
-        <footer>
-          <span>{note || fitInfo || "Local preview · Shared avatar runtime"}</span>
-          <button
-            className="link"
-            onClick={() => {
-              confirm(false)
-              open("Import rig")
-            }}
-          >
-            <FileUp size={16} />
-            Import rig
-          </button>
-        </footer>
-      </main>
+          </div>
+          {!caps.valid && <div className="alert">Check local configuration. Remote edits disabled.</div>}
+          <div className="workbench">
+            <div className="workspace">
+              <Stage
+                player={player}
+                ref={scene}
+                avatar={evaluated}
+                options={{
+                  expression: new Float32Array(expr),
+                  zoom,
+                  yaw: mode === "Angle" ? (a.assets[0].id === "av-portrait-1" ? 0.37 : 0.8) : 0,
+                  wire: mode === "Mesh",
+                  fixed: false,
+                  tilt: pose === "Listening" ? 0.055 : 0,
+                }}
+                onReady={ready}
+                lost={() => {
+                  mark(false)
+                  stop()
+                }}
+              >
+                <div className="viewbuttons seg">
+                  {views.map((v) => (
+                    <button
+                      key={v}
+                      aria-pressed={mode === v}
+                      onClick={() => {
+                        view(v)
+                        scene.current?.reset()
+                      }}
+                    >
+                      {v === "Mesh" ? <Box size={15} /> : null}
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                {front && overlay && <img className="overlay" src={front.src} alt="Front comparison" />}
+                <div className="row camera glass">
+                  <button aria-label="Zoom out" onClick={() => magnify(Math.max(0.6, zoom - 0.1))}>
+                    <Minus size={17} />
+                  </button>
+                  <button
+                    aria-label="Reset camera"
+                    onClick={() => {
+                      view("Front")
+                      magnify(1)
+                      scene.current?.reset()
+                    }}
+                  >
+                    <Maximize2 size={15} />
+                  </button>
+                  <button aria-label="Zoom in" onClick={() => magnify(Math.min(2, zoom + 0.1))}>
+                    <Plus size={17} />
+                  </button>
+                  {front && <button onClick={() => overlayOn(!overlay)}>Overlay</button>}
+                </div>
+                <small className="drag">Drag to orbit · Scroll to zoom</small>
+              </Stage>
+              <div className="transport">
+                <div className="row">
+                  <button
+                    className="listen"
+                    aria-label={playing ? "Pause speech" : "Preview speech"}
+                    disabled={!loaded}
+                    onClick={() => (playing ? stop() : previewClip(pos))}
+                  >
+                    {playing ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
+                  </button>
+                  <div className="clip">
+                    <strong>Speech preview</strong>
+                    <small>Mo · Vowels · Smile</small>
+                  </div>
+                  <input
+                    aria-label="Playback position"
+                    type="range"
+                    min="0"
+                    max={length}
+                    step=".01"
+                    value={pos}
+                    onChange={(e) => {
+                      const time = +e.target.value
+                      tick(time)
+                      if (playing) void previewClip(time)
+                    }}
+                  />
+                  <output>{pos.toFixed(1)} s</output>
+                  <select
+                    aria-label="Playback rate"
+                    value={speed}
+                    onChange={(e) => {
+                      stop()
+                      rate(+e.target.value)
+                    }}
+                  >
+                    <option value="1">1×</option>
+                    <option value="0.5">0.5×</option>
+                  </select>
+                  <button
+                    title="Repeat"
+                    aria-pressed={loop}
+                    className="icon"
+                    onClick={() => repeat(!loop)}
+                  >
+                    <RefreshCcw size={16} />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <section className="inspector">
+              <h2>
+                <SlidersHorizontal size={19} />
+                Inspector
+              </h2>
+              <h3>Pose presets</h3>
+              <div className="presets">
+                {Object.keys(c.presets).map((n) => (
+                  <button
+                    key={n}
+                    aria-pressed={pose === n}
+                    onClick={() => {
+                      stop()
+                      apply({ ...edit, pose: n })
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <div className="row">
+                <div className="seg">
+                  <button aria-pressed={!limits} onClick={() => limit(false)}>
+                    Controls
+                  </button>
+                  <button aria-pressed={limits} onClick={() => limit(true)}>
+                    Limits
+                  </button>
+                </div>
+                <button className="link" onClick={() => change(startEdit(a))}>
+                  <RotateCcw size={14} />
+                  Reset
+                </button>
+              </div>
+              {c.channels.map((ch, i) => {
+                const percent = Math.round((limits ? ch.max : expr[i]) * 100)
+                return (
+                  <label className="slider" key={ch.id}>
+                    <span>{labels[ch.id] ?? ch.id}</span>
+                    <input
+                      aria-label={ch.id}
+                      type="range"
+                      min={limits ? 1 : 0}
+                      max={limits ? 100 : Math.round(ch.max * 100)}
+                      value={percent}
+                      onChange={(e) => setChannel(i, +e.target.value / 100)}
+                    />
+                    <input
+                      aria-label={ch.id + " percentage"}
+                      type="number"
+                      min={limits ? 1 : 0}
+                      max={100}
+                      value={percent}
+                      onChange={(e) => setChannel(i, Math.min(1, Math.max(0, +e.target.value / 100)))}
+                    />
+                    %
+                  </label>
+                )
+              })}
+              <label className="check">
+                <input type="checkbox" checked={linked} onChange={(e) => link(e.target.checked)} />
+                Link eyelids
+              </label>
+              <div className="row bottom">
+                <button
+                  className="btn"
+                  onClick={() => {
+                    stop()
+                    change({ ...edit, pose: "Neutral" })
+                  }}
+                >
+                  <ScanFace size={16} />
+                  Neutral
+                </button>
+                <button className="link" onClick={() => open("Avatar details")}>
+                  Avatar details
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </section>
+          </div>
+          <footer>
+            <span>{note || fitInfo || "Local preview · Shared avatar runtime"}</span>
+            <button
+              className="link"
+              onClick={() => {
+                confirm(false)
+                open("Open avatar")
+              }}
+            >
+              <FileUp size={16} />
+              Open avatar
+            </button>
+          </footer>
+        </main>
+      )}
       {modal === "References" && (
         <Photos
-          editing={caps.editing}
           refs={refs}
           change={(next) => {
             const identity = (p: RefPhoto) => p.role === "Front" || p.role === "Angle"
@@ -767,7 +816,7 @@ function Studio() {
             status(false)
             if (entry.personal) expire(expires)
             setRefs(retained)
-            open("Rig details")
+            open("Avatar details")
           }}
         />
       )}
@@ -783,7 +832,7 @@ function Studio() {
               {expires > 0 && (
                 <p>
                   Existing local references expire {new Date(expires * 1000).toLocaleString()}. Use Purge
-                  sources in Rig details to remove them now.
+                  sources in Avatar details to remove them now.
                 </p>
               )}
               <label>
@@ -806,7 +855,7 @@ function Studio() {
               </button>
             </>
           )}
-          {modal === "Rig details" && (
+          {modal === "Avatar details" && (
             <>
               <p>
                 {inspect(a.glb).vertices.toLocaleString()} vertices · {a.counts.reduce((x, y) => x + y)}{" "}
@@ -853,10 +902,10 @@ function Studio() {
               </button>
             </>
           )}
-          {modal === "Import rig" && (
+          {modal === "Open avatar" && (
             <>
               <p>
-                Import an avatar or an indexed GLB with seven named facial targets. Opening replaces the
+                Open an existing .avatar file or a compatible 3D model (.glb). Opening replaces the
                 current editor state.
               </p>
               <label className="check">
@@ -896,6 +945,16 @@ function Studio() {
                   : "Use desktop Studio for saved projects."}{" "}
                 Opening another head replaces unsaved changes.
               </p>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setDocument(original)
+                  create(true)
+                }}
+              >
+                <ImagePlus size={16} />
+                New from photos
+              </button>
               <button className="btn" onClick={() => setDocument(original)}>
                 <Plus size={16} />
                 New from Mira
@@ -933,8 +992,8 @@ function Studio() {
                 <Check size={16} /> Three entries validated · Local playback ready
               </p>
               <p>
-                Review all credits and embedded textures. The exporter excludes the project and source
-                files.
+                The file contains the face and its appearance. Anyone with the file can extract
+                identifiable textures. Original files, prompts and private project settings are excluded.
               </p>
               {contact ? (
                 <div className="notice">
@@ -953,7 +1012,7 @@ function Studio() {
                   </p>
                 </div>
               ) : (
-                <p>Custom topology. Check contact manually before export.</p>
+                <p>Check that lips close naturally and eyelids move freely before export.</p>
               )}
               <Credits avatar={preview} />
               <label className="check">

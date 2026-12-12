@@ -4,8 +4,9 @@ import { AvatarRuntime } from "@av/runtime"
 // for third-party topology just from the number of morph targets.
 export function lipContact(a: Avatar) {
   const { json: g } = inspect(a.glb)
+  const portrait = g.asset.generator === "Assemblavatar Portrait"
   if (
-    g.asset.generator !== "Assemblavatar" ||
+    (!portrait && g.asset.generator !== "Assemblavatar") ||
     g.nodes[1]?.name !== "Expression" ||
     g.meshes[1]?.extras?.targetNames?.[1] !== "lipClose"
   )
@@ -37,10 +38,16 @@ export function lipContact(a: Avatar) {
     at(p.attributes.POSITION, index, axis) +
     (p.targets ?? []).reduce((n, t, i) => n + w[i] * at(t.POSITION, index, axis), 0)
   const lower = g.accessors[p.attributes.POSITION].count - 5 * 41 * 7
-  const span = Math.abs(coord(lower, 0) - coord(lower + 40, 0))
-  const result = [10, 20, 30].map(
-    (i) => Math.abs(coord(lower + i, 1) - coord(lower + 6 * 41 + i, 1)) / span,
-  )
+  const span = portrait
+    ? Math.abs(coord(61, 0) - coord(291, 0))
+    : Math.abs(coord(lower, 0) - coord(lower + 40, 0))
+  const result = portrait
+    ? [
+        [81, 178],
+        [13, 14],
+        [311, 402],
+      ].map(([a, b]) => Math.hypot(...[0, 1, 2].map((axis) => coord(a, axis) - coord(b, axis))) / span)
+    : [10, 20, 30].map((i) => Math.abs(coord(lower + i, 1) - coord(lower + 6 * 41 + i, 1)) / span)
   rt.dispose()
   return { values: result, passed: result.every((x) => x <= 0.01) }
 }

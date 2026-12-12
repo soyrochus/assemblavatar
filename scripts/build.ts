@@ -1,6 +1,8 @@
 import { build } from "vite"
 import { webNotices, nativeNotices } from "./notices"
 import { verifyAssets } from "./check"
+import { ensureVision } from "./vision"
+await ensureVision()
 await verifyAssets()
 for (const name of ["chat", "studio"]) {
   const dir = "apps/" + name

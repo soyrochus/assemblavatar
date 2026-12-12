@@ -1,15 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod portraits;
 mod projects;
 use av_reconstruction::{LocalBust, Provider, Shape, View, png, sanitize};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
+use portraits::{prepare_portrait, save_portrait};
 use projects::*;
 use serde::Serialize;
-use std::{
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 use tauri::{Manager, State};
 struct Native {
@@ -21,6 +20,7 @@ struct Native {
 struct Public {
     lookahead_ms: u32,
     editing: bool,
+    image_model: String,
     valid: bool,
     smoke: bool,
 }
@@ -29,6 +29,7 @@ fn capabilities(native: State<'_, Native>) -> Public {
     let cfg = native.settings.as_ref();
     Public {
         valid: cfg.is_some(),
+        image_model: cfg.map_or_else(String::new, |s| s.model.clone()),
         smoke: cfg!(feature = "smoke"),
         lookahead_ms: cfg.map_or(80, |c| c.delay),
         editing: cfg.is_some_and(|c| !c.key.is_empty() && !c.model.is_empty()),
@@ -98,58 +99,31 @@ async fn save_export(data: String) -> Result<bool> {
     }
 }
 #[tauri::command]
-async fn edit_expression(native: State<'_, Native>, image: String, pose: String) -> Result<String> {
-    let settings = native
-        .settings
-        .as_ref()
-        .filter(|s| !s.key.is_empty() && !s.model.is_empty())
-        .ok_or("EDIT_DISABLED")?;
-    if !["Smile", "Vowel O", "Listening", "Blink"].contains(&pose.as_str()) {
-        return Err("POSE".into());
-    }
-    let approved=rfd::AsyncMessageDialog::new().set_title("Confirm image processing").set_description(format!("Send this one selected crop to OpenAI to suggest a {pose} expression? This can incur a charge. Confirm the subject has agreed to this upload.")).set_buttons(rfd::MessageButtons::OkCancel).show().await;
-    if approved != rfd::MessageDialogResult::Ok {
-        return Err("CANCELLED".into());
-    }
-    let data = png(&sanitize(&bytes(&image, 20 * 1024 * 1024)?)?)?;
-    let form=reqwest::multipart::Form::new().text("model",settings.model.clone()).text("n","1")
- .text("prompt",format!("Return one photographic expression reference. Change only the expression to {pose}. Preserve identity, age, geometry, skin and exact camera angle."))
- .part("image",reqwest::multipart::Part::bytes(data).file_name("crop.png").mime_str("image/png").unwrap());
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| "REQUEST")?;
-    let mut response = client
-        .post("https://api.openai.com/v1/images/edits")
-        .bearer_auth(&settings.key)
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|_| "IMAGE_EDIT_FAILED")?;
-    if !response.status().is_success() {
-        return Err("IMAGE_EDIT_FAILED".into());
-    }
-    let mut data = vec![];
-    while let Some(chunk) = response.chunk().await.map_err(|_| "IMAGE_EDIT_FAILED")? {
-        if data.len() + chunk.len() > 28 * 1024 * 1024 {
-            return Err("SIZE".into());
-        }
-        data.extend(chunk)
-    }
-    let json: serde_json::Value = serde_json::from_slice(&data).map_err(|_| "PROVIDER")?;
-    let encoded = json["data"][0]["b64_json"].as_str().ok_or("PROVIDER")?;
-    Ok(B64.encode(png(&sanitize(&bytes(encoded, 20 * 1024 * 1024)?)?)?))
-}
-#[tauri::command]
-fn smoke_result(ok: bool) {
+fn smoke_fixture() -> Result<String> {
     #[cfg(feature = "smoke")]
     {
+        let text = include_str!("../../../../specs/docs/Assemblavatar.html");
+        let (_, img) = text.split_once("data:image/png;base64,").ok_or("FIXTURE")?;
+        return Ok(img
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || "+/=".contains(*c))
+            .collect());
+    }
+    #[cfg(not(feature = "smoke"))]
+    Err("DISABLED".into())
+}
+#[tauri::command]
+fn smoke_result(ok: bool, details: Option<String>) {
+    #[cfg(feature = "smoke")]
+    {
+        if let Some(reason) = details {
+            println!("SMOKE_FAILURE {reason}");
+        }
         println!("STUDIO_SMOKE={ok}");
         std::process::exit(if ok { 0 } else { 1 })
     }
     #[cfg(not(feature = "smoke"))]
-    let _ = ok;
+    let _ = (ok, details);
 }
 fn main() {
     let settings = av_config::load().map_err(|e| eprintln!("{e}")).ok();
@@ -175,7 +149,8 @@ fn main() {
             fit,
             cancel_job,
             evaluate,
-            edit_expression,
+            prepare_portrait,
+            save_portrait,
             save_export,
             list_projects,
             save_project,
@@ -183,6 +158,7 @@ fn main() {
             delete_project,
             store_sources,
             load_sources,
+            smoke_fixture,
             smoke_result
         ])
         .run(tauri::generate_context!())

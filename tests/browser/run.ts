@@ -1,3 +1,4 @@
+import { testPortrait } from "./portrait"
 import { voiceTest } from "./peer"
 import { chromium, type Page } from "playwright"
 import { strict as assert } from "node:assert"
@@ -53,6 +54,7 @@ try {
   observe(s)
   const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click()
   await s.goto(studio.url.toString())
+  await click(s, "Try demo")
   await click(s, "Smile")
   assert.equal(await s.getByLabel("smile percentage").inputValue(), "83")
   await s.getByLabel("Public alias").fill("Nora")
@@ -127,6 +129,7 @@ try {
     "Fresh offline import, invalid archive, mobile viewport, demo interruption, captions and teardown passed",
   )
   await voiceTest(c)
+  await testPortrait(browser, observe, studio.url.toString(), chat.url.toString())
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

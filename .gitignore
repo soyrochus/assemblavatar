@@ -12,3 +12,6 @@ apps/studio/src-tauri/gen/
 reports/
 .DS_Store
 !apps/chat/public/mira.avatar
+localfixture
+/apps/studio/vision/face.task
+/apps/studio/vision/subject.tflite

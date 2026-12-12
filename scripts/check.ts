@@ -1,6 +1,7 @@
 import { schemas } from "./schemas"
 import { hash } from "../packages/avatar-format"
 import registry from "../models/assets.json"
+import vision from "../models/vision.json"
 export async function verifyAssets(assets = registry) {
   const expected = [
     "apps/chat/public/mira.avatar",
@@ -8,7 +9,7 @@ export async function verifyAssets(assets = registry) {
   ]
   if (assets.length !== expected.length || expected.some((path) => !assets.some((a) => a.path === path)))
     throw Error("Incomplete asset register")
-  for (const asset of assets) {
+  for (const asset of [...assets, ...vision]) {
     const file = Bun.file(asset.path)
     if (
       !(await file.exists()) ||

@@ -19,6 +19,7 @@ export const controls: Controls = {
 export class Surface {
   position: number[] = []
   color: number[] = []
+  uv: number[] = []
   triangles: number[] = []
   morphs = baseline.map(() => [] as number[])
   constructor(public moving: boolean) {}
@@ -27,7 +28,7 @@ export class Surface {
     rows: number,
     tint: string,
     fn: (u: number, v: number, pose: number) => T.Vector3,
-    shade?: (pt: T.Vector3) => T.Color,
+    shade?: (pt: T.Vector3, u: number, v: number) => T.Color,
   ) {
     const start = this.position.length / 3,
       base = new T.Color(tint)
@@ -37,7 +38,7 @@ export class Surface {
           v = j / rows,
           point = fn(u, v, -1)
         this.position.push(...point.toArray())
-        this.color.push(...(shade ? shade(point) : base).toArray())
+        this.color.push(...(shade ? shade(point, u, v) : base).toArray())
         if (this.moving) this.morphs.forEach((xs, p) => xs.push(...fn(u, v, p).sub(point).toArray()))
         if (j < rows && i < cols) {
           const a = start + j * (cols + 1) + i,
@@ -48,12 +49,12 @@ export class Surface {
   }
 }
 // Only generated attributes can enter the file. Split mobile vertices from still geometry.
-export function assemble(still: Surface, moving: Surface): Avatar {
+export function assemble(still: Surface, moving: Surface, texture?: Uint8Array): Avatar {
   const chunks: Uint8Array[] = [],
     accessors: object[] = [],
     bufferViews: object[] = []
   let offset = 0
-  function attr(a: Float32Array | Uint32Array, position = false) {
+  function attr(a: Float32Array | Uint32Array, position = false, dimensions = 3) {
     const index = a instanceof Uint32Array,
       bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength)
     const bufferView = bufferViews.length
@@ -73,8 +74,8 @@ export function assemble(still: Surface, moving: Surface): Avatar {
     accessors.push({
       bufferView,
       componentType: index ? 5125 : 5126,
-      type: index ? "SCALAR" : "VEC3",
-      count: a.length / (index ? 1 : 3),
+      type: index ? "SCALAR" : dimensions === 2 ? "VEC2" : "VEC3",
+      count: a.length / (index ? 1 : dimensions),
       ...bounds,
     })
     return accessors.length - 1
@@ -94,6 +95,7 @@ export function assemble(still: Surface, moving: Surface): Avatar {
       POSITION: attr(pos, true),
       NORMAL: attr(normal),
       COLOR_0: attr(new Float32Array(s.color)),
+      ...(s.uv.length ? { TEXCOORD_0: attr(new Float32Array(s.uv), false, 2) } : {}),
     }
     const targets = s.moving
       ? s.morphs.map((xs) => {
@@ -104,12 +106,20 @@ export function assemble(still: Surface, moving: Surface): Avatar {
       : undefined
     geo.dispose()
     return {
-      primitives: [{ attributes, indices: attr(tri), targets, material: 0 }],
+      primitives: [{ attributes, indices: attr(tri), targets, material: s.uv.length ? 1 : 0 }],
       extras: s.moving ? { targetNames: baseline } : undefined,
     }
   })
+  if (texture) {
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: texture.length })
+    chunks.push(texture)
+    offset += texture.length
+    const pad = (4 - (offset % 4)) % 4
+    chunks.push(new Uint8Array(pad))
+    offset += pad
+  }
   const json = {
-    asset: { version: "2.0", generator: "Assemblavatar" },
+    asset: { version: "2.0", generator: texture ? "Assemblavatar Portrait" : "Assemblavatar" },
     scene: 0,
     scenes: [{ nodes: [0, 1] }],
     nodes: [
@@ -119,7 +129,26 @@ export function assemble(still: Surface, moving: Surface): Avatar {
     meshes,
     materials: [
       { doubleSided: true, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.72 } },
+      ...(texture
+        ? [
+            {
+              doubleSided: true,
+              alphaMode: "MASK",
+              pbrMetallicRoughness: {
+                metallicFactor: 0,
+                roughnessFactor: 1,
+                baseColorTexture: { index: 0 },
+              },
+            },
+          ]
+        : []),
     ],
+    ...(texture
+      ? {
+          textures: [{ source: 0 }],
+          images: [{ bufferView: bufferViews.length - 1, mimeType: "image/png" }],
+        }
+      : {}),
     buffers: [{ byteLength: offset }],
     bufferViews,
     accessors,

@@ -1,0 +1,271 @@
+.setup {
+  max-width: 1180px;
+  padding: clamp(20px, 4vh, 48px) 0;
+}
+.setup-heading {
+  margin-bottom: 26px;
+}
+.setup h1 {
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 690;
+  margin-bottom: 6px;
+}
+.setup-heading p {
+  font-size: 16px;
+}
+.setup h2 svg,
+.setup h3 svg {
+  color: var(--accent);
+}
+.create-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(350px, 1fr);
+  gap: 22px;
+  align-items: stretch;
+}
+.source-card,
+.create-controls {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: white;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  padding: clamp(18px, 2.1vw, 30px);
+  gap: 17px;
+}
+.create-controls {
+  gap: 14px;
+}
+.create-controls .btn,
+.drop .btn {
+  min-height: 44px;
+}
+.step-count,
+.setup small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+}
+.drop,
+.photo-frame {
+  border-radius: 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  background: #f8f7ff;
+  position: relative;
+}
+.drop {
+  border: 1.5px dashed #c1b6f3;
+  padding: 28px;
+  gap: 12px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 40%, #eeebff, #faf9ff 72%);
+}
+.drop p {
+  max-width: 330px;
+}
+.drop h2 {
+  margin-top: 5px;
+  font-weight: 620;
+}
+.drop .btn {
+  padding: 0 24px;
+  margin-top: 8px;
+}
+.over {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.local-note,
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.chosen {
+  color: #1d7958;
+  font-weight: 540;
+}
+.create-controls .seg button {
+  height: 39px;
+}
+.ai-section,
+.build-section,
+.prompt-label {
+  display: grid;
+  gap: 11px;
+  font-size: 14px;
+}
+.ai-section,
+.build-section {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 5px;
+}
+.ai-section .btn {
+  color: var(--accent);
+}
+.build-section {
+  margin-top: auto;
+  text-align: center;
+}
+.build-section p {
+  font-size: 13px;
+}
+.ai-section select,
+.prompt-label textarea {
+  border: 1px solid #dcdcea;
+  border-radius: 10px;
+  font: inherit;
+  width: 100%;
+  padding: 11px;
+  color: var(--ink);
+  background: #fcfcfe;
+}
+.prompt-label {
+  font-weight: 600;
+}
+.prompt-label textarea {
+  min-height: 100px;
+  resize: vertical;
+  font-weight: 400;
+}
+.prompt-label textarea:focus {
+  outline: 2px solid #a798ff;
+}
+.setup-hint {
+  background: #f4f3fc;
+  border-radius: 10px;
+  padding: 12px;
+  color: #585176;
+  font-size: 13px;
+}
+.setup code {
+  overflow-wrap: anywhere;
+}
+.photo-frame {
+  background: #eeeef5;
+  overflow: hidden;
+  min-height: clamp(320px, 47vh, 600px);
+}
+.photo-frame > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.photo-tag,
+.photo-tools {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  background: #fffe;
+  top: 14px;
+  left: 14px;
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 580;
+}
+.photo-tools {
+  right: 14px;
+  left: auto;
+  padding: 0;
+}
+.photo-tools button {
+  width: 34px;
+  height: 34px;
+}
+.photo-meta {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.setup .thumbs {
+  align-items: center;
+  gap: 8px;
+}
+.setup .thumbs button {
+  justify-items: center;
+  gap: 3px;
+}
+.setup .thumbs img {
+  height: 48px;
+  width: 52px;
+}
+.send-list {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.send-list > span {
+  width: 100%;
+  font-weight: 600;
+}
+.send-list div,
+.send-list label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.send-list img {
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.comparison figure {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+}
+.comparison img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f7f6fc;
+  margin-bottom: 8px;
+}
+@media (max-width: 810px) {
+  .create-grid {
+    grid-template-columns: 1fr;
+  }
+  .setup-heading {
+    flex-wrap: wrap;
+  }
+  .setup-heading p {
+    font-size: 14px;
+  }
+  .setup-heading {
+    margin-bottom: 16px;
+  }
+  .photo-art {
+    width: 122px;
+    height: 100px;
+  }
+  .drop {
+    padding: 24px 12px;
+    min-height: 290px;
+  }
+  .source-card,
+  .create-controls {
+    border-radius: 16px;
+  }
+  .bar .actions .btn svg {
+    display: none;
+  }
+}

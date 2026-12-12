@@ -13,13 +13,19 @@ export function webNotices(studio: boolean) {
     "lucide-react",
     "zod",
     "@fontsource-variable/dm-sans",
-    ...(studio ? ["@tauri-apps/api"] : []),
+    ...(studio ? ["@tauri-apps/api", "@mediapipe/tasks-vision"] : []),
   ]
   const inventory = modules.map((m) => {
     const root = join("node_modules/.bun/node_modules", m)
     const pkg = JSON.parse(read(join(root, "package.json")))
     const text = read(join(root, m === "@tauri-apps/api" ? "LICENSE-MIT" : "LICENSE"))
     licenses.push(m + " " + pkg.version + "\n" + text)
+    if (m === "@mediapipe/tasks-vision")
+      licenses.push(
+        read(join(root, "NOTICE")),
+        read("models/Apache-2.0.txt"),
+        read("models/vision.json"),
+      )
     return { name: m, version: pkg.version, license: pkg.license }
   })
   licenses.push(

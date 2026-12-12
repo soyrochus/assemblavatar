@@ -156,6 +156,27 @@ mod tests {
         }
     }
     #[test]
+    fn image_settings() {
+        let env = Vars::from([("OPENAI_IMAGE_MODEL".into(), "configured-model".into())]);
+        let disabled = Vars::from([("OPENAI_IMAGE_MODEL".into(), String::new())]);
+        assert_eq!(
+            resolve(&Vars::new(), &Vars::new(), "").unwrap().model,
+            "gpt-image-2.5-sunburst"
+        );
+        assert_eq!(
+            resolve(&Vars::new(), &env, "OPENAI_IMAGE_MODEL='file'")
+                .unwrap()
+                .model,
+            "configured-model"
+        );
+        assert!(
+            resolve(&disabled, &env, "OPENAI_IMAGE_MODEL='file'")
+                .unwrap()
+                .model
+                .is_empty()
+        );
+    }
+    #[test]
     fn invalid() {
         assert!(resolve(&Vars::new(), &Vars::new(), "OPENAI_API_KEY=123").is_err());
         assert!(resolve(&Vars::new(), &Vars::new(), "bad==").is_err())

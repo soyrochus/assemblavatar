@@ -1,6 +1,8 @@
 # Assemblavatar 0.1.0 development preview
 
-**12 December 2026** · Local tests on the implementation based on `b9cd7ef`. This record tracks the [implementation spec](../implementation.md#acceptance-suite). The portable file demonstration succeeded on this machine. A measured five-minute live conversation and a subject-approved moving likeness remain open. No provider traffic or real subject material was used for this report.
+For the subsequent photo workflow, see [Photo creation in Studio](0002-photo-studio.md).
+
+**12 December 2026** · Local tests on the implementation based on `b9cd7ef`. This record tracks the [implementation spec](../001-spec-first-implementation.md#acceptance-suite). The portable file demonstration succeeded on this machine. A measured five-minute live conversation and a subject-approved moving likeness remain open. No provider traffic or real subject material was used for this report.
 
 ## Engineering decisions
 

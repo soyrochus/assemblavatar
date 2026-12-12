@@ -9,6 +9,7 @@
     "packages/*"
   ],
   "scripts": {
+    "setup:vision": "bun scripts/vision.ts",
     "dev": "bun scripts/dev.ts",
     "dev:chat": "bun scripts/web.ts chat",
     "dev:studio:web": "bun scripts/web.ts studio",

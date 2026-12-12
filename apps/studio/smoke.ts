@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core"
 import type { Entry } from "./projects"
 import { base64, estimate, type RefPhoto } from "./photos"
-import { decode } from "@av/avatar-format"
+import { decode, encode, inspect } from "@av/avatar-format"
 import type { AvatarRuntime } from "@av/runtime"
-export async function desktopSmoke(rt: AvatarRuntime, bytes: Uint8Array) {
+import type { Viewer } from "@av/ui"
+export async function desktopSmoke(rt: AvatarRuntime, bytes: Uint8Array, viewport: Viewer) {
   const caps = await invoke<{ smoke: boolean; lookaheadMs: number }>("capabilities")
   if (!caps.smoke) return
   let ok = false
@@ -59,7 +60,19 @@ export async function desktopSmoke(rt: AvatarRuntime, bytes: Uint8Array) {
       "smoke",
       () => true,
     )
+    const { reconstruct } = await import("./vision/portrait")
+    const image = new Image()
+    image.src = "data:image/png;base64," + (await invoke<string>("smoke_fixture"))
+    await image.decode()
+    c.width = c.height = 512
+    c.getContext("2d")!.drawImage(image, 0, 0)
+    const original = { ...front, w: 512, h: 512, src: c.toDataURL() }
+    const textured = await decode(
+      await encode(await reconstruct(original, original, [], [], () => true)),
+    )
+    await viewport.replace(textured)
     ok =
+      inspect(textured.glb).json.images?.length === 1 &&
       caps.lookaheadMs === 41 &&
       report.views.length === 2 &&
       report.heldOut?.yaw === -22 &&
@@ -69,7 +82,10 @@ export async function desktopSmoke(rt: AvatarRuntime, bytes: Uint8Array) {
       project.package === saved.package &&
       rig.counts[1] === 7 &&
       Math.abs(smileWeight - 0.83) < 0.001
-  } finally {
-    await invoke("smoke_result", { ok })
+  } catch (e) {
+    const details = e instanceof Error ? [e.message, String(e.cause), e.stack].join(" ") : String(e)
+    await invoke("smoke_result", { ok: false, details: details.slice(0, 512) })
+    return
   }
+  await invoke("smoke_result", { ok })
 }

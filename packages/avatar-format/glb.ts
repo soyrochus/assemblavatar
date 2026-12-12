@@ -90,6 +90,7 @@ const schema = z.strictObject({
       z.strictObject({
         ...base,
         doubleSided: z.boolean().optional(),
+        alphaMode: z.literal("MASK").optional(),
         pbrMetallicRoughness: z
           .strictObject({
             baseColorFactor: vec(4).optional(),
