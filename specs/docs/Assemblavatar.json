@@ -1,0 +1,610 @@
+{
+  "product": "Assemblavatar",
+  "document": "Product blueprint",
+  "version": "1.0",
+  "language": "en",
+  "status": "Concept only. Portraits illustrate a fictional subject. All signals, controls and conversations are examples.",
+  "portraits": [
+    {
+      "id": 0,
+      "alt": "Fictional subject Mira faces the camera with relaxed, closed lips. This illustrates the primary identity reference."
+    },
+    {
+      "id": 1,
+      "alt": "A blue wireframe follows Mira’s cheeks, eyes and mouth in three-quarter view. It represents the single mesh used for all expressions."
+    },
+    {
+      "id": 2,
+      "alt": "Mira smiles with visible teeth and raised cheeks. This illustrates the intended appearance of the conversational avatar."
+    },
+    {
+      "id": 3,
+      "alt": "Mira turns to the side. The additional reference view helps constrain the nose, jaw and cheek profile."
+    },
+    {
+      "id": 4,
+      "alt": "Mira rounds her lips to pronounce an O sound. This illustrates the speech pose with lip rounding and a partly open jaw."
+    },
+    {
+      "id": 5,
+      "alt": "Mira tilts her head with lips closed and an eyebrow raised. This illustrates the listening pose."
+    }
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "Overview",
+      "text": [
+        "01",
+        "Product blueprint   /   Concept",
+        "From photos to a",
+        "talking avatar",
+        "Create a digital face in the desktop Studio, then talk to it on the web. Both apps use the same animation engine.",
+        "Reference photos",
+        "Start with a front view. Add other angles to improve the fit.",
+        "Personalised 3D head",
+        "Fit expressions to one mesh and save the controls with it.",
+        "Live conversation",
+        "Animate the face locally as the voice plays in the browser.",
+        "Mira is fictional. All portraits and mesh views are AI-generated illustrations of the proposed experience."
+      ],
+      "portraits": [
+        0,
+        1,
+        2
+      ],
+      "sequence": [
+        {
+          "stage": "Reference photos",
+          "action": "Start with a front view. Add other angles to improve the fit.",
+          "portrait": 0
+        },
+        {
+          "stage": "Personalised 3D head",
+          "action": "Fit expressions to one mesh and save the controls with it.",
+          "portrait": 1
+        },
+        {
+          "stage": "Live conversation",
+          "action": "Animate the face locally as the voice plays in the browser.",
+          "portrait": 2
+        }
+      ],
+      "scope": "Two user-facing applications and one embedded SDK. The screens illustrate a proposed product."
+    },
+    {
+      "id": "system",
+      "title": "System",
+      "text": [
+        "02",
+        "System architecture",
+        "Two apps share",
+        "one runtime",
+        "Studio creates the avatar once. Chat can then render it without the original photographs or the reconstruction tools.",
+        "Desktop Studio",
+        "Fit the head, adjust expressions and preview speech.",
+        "exports",
+        "mira.avatar",
+        "Carry the model and its settings between apps.",
+        "loads into",
+        "Web Chat",
+        "Load the avatar and handle the voice session.",
+        "Preview locally",
+        "Render locally",
+        "Avatar Runtime",
+        "Embedded in both apps",
+        "Load model",
+        "Map controls",
+        "Mix poses",
+        "Draw frame",
+        "Inside the proposed .avatar file",
+        "model.glb",
+        "Mesh, skin materials and facial shapes",
+        "controls.json",
+        "Mouth shapes, expression weights and movement limits",
+        "manifest.json",
+        "Package version and required controls",
+        "What leaves the device?",
+        "Studio",
+        "can send selected photos to OpenAI for expression references with the subject’s permission.",
+        "Chat",
+        "streams microphone audio to GPT-Live and receives speech. The rendered face stays on the device.",
+        "Each app embeds its own copy of the runtime. Only the avatar file moves between them."
+      ],
+      "portraits": [],
+      "nodes": [
+        {
+          "id": "studio",
+          "label": "Desktop Studio",
+          "description": "Fit the head, adjust expressions and preview speech."
+        },
+        {
+          "id": "package",
+          "label": "mira.avatar",
+          "description": "Carry the model and its settings between apps."
+        },
+        {
+          "id": "chat",
+          "label": "Web Chat",
+          "description": "Load the avatar and handle the voice session."
+        },
+        {
+          "id": "runtime",
+          "label": "Avatar Runtime SDK"
+        },
+        {
+          "id": "image",
+          "label": "OpenAI image editing"
+        },
+        {
+          "id": "voice",
+          "label": "GPT-Live"
+        }
+      ],
+      "edges": [
+        {
+          "source": "studio",
+          "target": "package",
+          "relation": "exports"
+        },
+        {
+          "source": "package",
+          "target": "chat",
+          "relation": "loaded by"
+        },
+        {
+          "source": "studio",
+          "target": "runtime",
+          "relation": "embeds for preview"
+        },
+        {
+          "source": "chat",
+          "target": "runtime",
+          "relation": "embeds for playback"
+        },
+        {
+          "source": "studio",
+          "target": "image",
+          "relation": "optional permitted photos"
+        },
+        {
+          "source": "image",
+          "target": "studio",
+          "relation": "candidate expressions"
+        },
+        {
+          "source": "chat",
+          "target": "voice",
+          "relation": "microphone audio"
+        },
+        {
+          "source": "voice",
+          "target": "chat",
+          "relation": "speech audio"
+        },
+        {
+          "source": "package",
+          "target": "runtime",
+          "relation": "model and mappings"
+        }
+      ],
+      "package": {
+        "model.glb": "Mesh, skin materials and facial shapes",
+        "controls.json": "Mouth shapes, expression weights and movement limits",
+        "manifest.json": "Package version and required controls"
+      },
+      "runtime_sequence": [
+        "Load model",
+        "Map controls",
+        "Mix poses",
+        "Draw frame"
+      ]
+    },
+    {
+      "id": "studio",
+      "title": "Studio",
+      "text": [
+        "03",
+        "Desktop app   /   Avatar Studio",
+        "How Studio",
+        "builds a face",
+        "The photographs define the person’s features. Each expression moves points on that same face, preserving its underlying shape.",
+        "Avatar Studio",
+        "/",
+        "Mira",
+        "Design mockup",
+        "Views",
+        "Front",
+        "Angle",
+        "Mesh",
+        "Pose",
+        "Mesh",
+        "Smile",
+        "Vowel O",
+        "Listening",
+        "Jaw opening",
+        "0%",
+        "Smile",
+        "0%",
+        "Lip rounding",
+        "0%",
+        "Illustrative weights",
+        "Neutral",
+        "Smile",
+        "Vowel O",
+        "Listening",
+        "Start with real views",
+        "Confirm permission to use the likeness. Start with a front view and add angles for depth.",
+        "Fit one neutral head",
+        "Estimate the same head shape across all views. Inspect the profile and areas the camera missed.",
+        "Review each expression",
+        "Use real or OpenAI-generated references. Reject changes to identity. Fit each accepted pose to the mesh.",
+        "Test the controls",
+        "Check lip closure, smiling and blinking. Correct any teeth or eyelids that intersect the skin.",
+        "Validate the package",
+        "Exclude source photos. Check the version and compare the same poses in Chat.",
+        "Select a pose to compare reference views and example weights.",
+        "Generated views can suggest expressions, but they cannot recover unseen anatomy."
+      ],
+      "portraits": [
+        0,
+        3,
+        1,
+        0,
+        2,
+        4,
+        5
+      ],
+      "workflow": [
+        {
+          "step": "Import",
+          "goal": "Start with real views",
+          "method": "Confirm permission to use the likeness. Start with a front view and add angles for depth."
+        },
+        {
+          "step": "Reconstruct",
+          "goal": "Fit one neutral head",
+          "method": "Estimate the same head shape across all views. Inspect the profile and areas the camera missed."
+        },
+        {
+          "step": "Add expressions",
+          "goal": "Review each expression",
+          "method": "Use real or OpenAI-generated references. Reject changes to identity. Fit each accepted pose to the mesh."
+        },
+        {
+          "step": "Calibrate",
+          "goal": "Test the controls",
+          "method": "Check lip closure, smiling and blinking. Correct any teeth or eyelids that intersect the skin."
+        },
+        {
+          "step": "Export",
+          "goal": "Validate the package",
+          "method": "Exclude source photos. Check the version and compare the same poses in Chat."
+        }
+      ],
+      "mockup": {
+        "presets": [
+          {
+            "name": "Mesh",
+            "portrait": 1,
+            "weights_percent": {
+              "Jaw opening": 0,
+              "Smile": 0,
+              "Lip rounding": 0
+            }
+          },
+          {
+            "name": "Smile",
+            "portrait": 2,
+            "weights_percent": {
+              "Jaw opening": 18,
+              "Smile": 83,
+              "Lip rounding": 2
+            }
+          },
+          {
+            "name": "Vowel O",
+            "portrait": 4,
+            "weights_percent": {
+              "Jaw opening": 38,
+              "Smile": 1,
+              "Lip rounding": 86
+            }
+          },
+          {
+            "name": "Listening",
+            "portrait": 5,
+            "weights_percent": {
+              "Jaw opening": 0,
+              "Smile": 4,
+              "Lip rounding": 0
+            }
+          }
+        ],
+        "weights_are_illustrative": true
+      }
+    },
+    {
+      "id": "runtime",
+      "title": "Runtime",
+      "text": [
+        "04",
+        "Shared engine   /   Avatar Runtime",
+        "How the face",
+        "follows speech",
+        "The runtime analyses incoming audio locally. A short playback buffer gives the lips time to prepare for the next sound.",
+        "Speech samples",
+        "Read the incoming audio before playback.",
+        "Mouth shapes",
+        "Estimate lip and jaw movement from sound.",
+        "Pose mixer",
+        "Combine speech with a smile, gaze and blinks.",
+        "Playback clock",
+        "Draw the pose for the sound being heard.",
+        "Saying “Mo”",
+        "Jaw opening",
+        "Lip rounding",
+        "Playback time",
+        "160 ms",
+        "Rounded vowel",
+        "38% open · 86% rounded",
+        "For “m”, the lips meet. They start to round before the jaw opens for “o”, then relax.",
+        "These curves are design examples. Test an 80–120 ms buffer against shorter delays and measure the effect on turn-taking."
+      ],
+      "portraits": [],
+      "pipeline": [
+        {
+          "component": "Speech samples",
+          "action": "Read the incoming audio before playback."
+        },
+        {
+          "component": "Mouth shapes",
+          "action": "Estimate lip and jaw movement from sound."
+        },
+        {
+          "component": "Pose mixer",
+          "action": "Combine speech with a smile, gaze and blinks."
+        },
+        {
+          "component": "Playback clock",
+          "action": "Draw the pose for the sound being heard."
+        }
+      ],
+      "example": "Mo",
+      "series": [
+        {
+          "time_ms": 0,
+          "jaw_open_percent": 0,
+          "lip_round_percent": 0
+        },
+        {
+          "time_ms": 40,
+          "jaw_open_percent": 0,
+          "lip_round_percent": 4
+        },
+        {
+          "time_ms": 80,
+          "jaw_open_percent": 3,
+          "lip_round_percent": 28
+        },
+        {
+          "time_ms": 120,
+          "jaw_open_percent": 24,
+          "lip_round_percent": 61
+        },
+        {
+          "time_ms": 160,
+          "jaw_open_percent": 38,
+          "lip_round_percent": 86
+        },
+        {
+          "time_ms": 200,
+          "jaw_open_percent": 36,
+          "lip_round_percent": 81
+        },
+        {
+          "time_ms": 240,
+          "jaw_open_percent": 26,
+          "lip_round_percent": 63
+        },
+        {
+          "time_ms": 280,
+          "jaw_open_percent": 10,
+          "lip_round_percent": 26
+        },
+        {
+          "time_ms": 320,
+          "jaw_open_percent": 0,
+          "lip_round_percent": 0
+        }
+      ],
+      "type": "illustrative, not measured",
+      "timing": "Use local audio playback position rather than packet arrival. Compare 80–120 ms of look-ahead with shorter delays.",
+      "animation": "Use a viseme estimator for speech. Blend with expression and gaze controls, enforce movement limits and smooth transitions."
+    },
+    {
+      "id": "chat",
+      "title": "Chat",
+      "text": [
+        "05",
+        "Browser app   /   Avatar Chat",
+        "What happens when",
+        "you interrupt?",
+        "The conversation feels like a video call. The user can speak at any point, including halfway through the avatar’s answer.",
+        "Mira",
+        "AI avatar",
+        "Listening",
+        "You",
+        "“Can you walk me through the design?”",
+        "A change of question",
+        "Select a moment in the call to inspect the response.",
+        "1",
+        "Listening",
+        "2",
+        "Thinking",
+        "3",
+        "Speaking",
+        "4",
+        "Interrupted",
+        "5",
+        "Replying",
+        "What you see",
+        "Mira faces the speaker with her lips closed. A slight tilt signals attention.",
+        "What the runtime does",
+        "Microphone audio goes to the voice model. Speech controls stay at rest.",
+        "Interruption test",
+        "When the user says “Wait. Can I use just one photo?”, the voice and mouth should stop together. The old answer must stay cancelled.",
+        "This is a simulated call. In the proposed app, the user can mute the microphone, show captions or end the call."
+      ],
+      "portraits": [
+        5
+      ],
+      "scenario": [
+        {
+          "moment": 1,
+          "state": "Listening",
+          "portrait": 5,
+          "speaker": "You",
+          "utterance": "“Can you walk me through the design?”",
+          "visible": "Mira faces the speaker with her lips closed. A slight tilt signals attention.",
+          "runtime": "Microphone audio goes to the voice model. Speech controls stay at rest."
+        },
+        {
+          "moment": 2,
+          "state": "Thinking",
+          "portrait": 0,
+          "speaker": "You",
+          "utterance": "“Start with the desktop app.”",
+          "visible": "Mira briefly pauses and relaxes her expression while she waits for audio.",
+          "runtime": "Keep idle movement active. If the user continues, return to listening."
+        },
+        {
+          "moment": 3,
+          "state": "Speaking",
+          "portrait": 4,
+          "speaker": "Mira",
+          "utterance": "“Open Studio and choose a front view…”",
+          "visible": "Mira rounds her lips on the first vowel. Her gaze and expression can change as she talks.",
+          "runtime": "Schedule mouth shapes against playback. Blend them with blinking and gaze."
+        },
+        {
+          "moment": 4,
+          "state": "Interrupted",
+          "portrait": 5,
+          "speaker": "You",
+          "utterance": "“Wait. Can I use just one photo?”",
+          "visible": "Mira stops speaking and turns her attention back to the user.",
+          "runtime": "Stop playback, discard queued mouth shapes and cancel the old response where supported. Ignore stale audio."
+        },
+        {
+          "moment": 5,
+          "state": "Replying",
+          "portrait": 2,
+          "speaker": "Mira",
+          "utterance": "“Yes. A second angle helps with depth.”",
+          "visible": "Mira starts a new reply with a slight smile. The previous answer stays stopped.",
+          "runtime": "Use a fresh audio queue. Mix the smile with speech without breaking lip closure."
+        }
+      ],
+      "state_transitions": [
+        {
+          "source": "idle",
+          "target": "listening",
+          "trigger": "user speaks"
+        },
+        {
+          "source": "listening",
+          "target": "thinking",
+          "trigger": "user pauses"
+        },
+        {
+          "source": "thinking",
+          "target": "speaking",
+          "trigger": "response audio is ready"
+        },
+        {
+          "source": "speaking",
+          "target": "interrupted",
+          "trigger": "user speaks over response"
+        },
+        {
+          "source": "interrupted",
+          "target": "listening",
+          "trigger": "old playback queue cleared"
+        },
+        {
+          "source": "speaking",
+          "target": "idle",
+          "trigger": "playback ends"
+        }
+      ],
+      "controls": [
+        "mute",
+        "captions",
+        "end call"
+      ]
+    },
+    {
+      "id": "plan",
+      "title": "Build plan",
+      "text": [
+        "06",
+        "Prototype plan",
+        "Test the conversation",
+        "first",
+        "Start with a head that already moves well. That makes it easier to tell whether an awkward moment comes from timing or facial reconstruction.",
+        "01",
+        "Test a conversation",
+        "Use a licensed, pre-rigged head with GPT-Live. Run a five-minute call with pauses and interruptions.",
+        "How to check",
+        "Record audio and frames. Measure lip sync, frame time and how long the old reply continues after interruption.",
+        "02",
+        "Move one avatar",
+        "Build the Studio preview and export a .avatar file. Load it in a fresh browser session.",
+        "How to check",
+        "Compare identical poses in both apps. Confirm that the browser needs no source photos.",
+        "03",
+        "Reconstruct a likeness",
+        "Fit a head from one photo, then repeat with extra angles. Keep one real view aside for evaluation.",
+        "How to check",
+        "Compare the face with the held-out view. Ask the subject to check identity while smiling and speaking.",
+        "Candidate implementation",
+        "Tauri and React for Studio. Three.js for both viewports. Rust compiled to WebAssembly for the shared animation logic.",
+        "Before using a real face",
+        "Confirm consent for capture and reuse, decide when to delete source images and check the licences for models and training assets.",
+        "Technical references",
+        "OpenAI image editing",
+        "GPT-Live sessions",
+        "DECA research",
+        "glTF morph targets"
+      ],
+      "portraits": [],
+      "stages": [
+        {
+          "stage": 1,
+          "goal": "Test a conversation",
+          "method": "Use a licensed, pre-rigged head with GPT-Live. Run a five-minute call with pauses and interruptions.",
+          "verification": "Record audio and frames. Measure lip sync, frame time and how long the old reply continues after interruption."
+        },
+        {
+          "stage": 2,
+          "goal": "Move one avatar",
+          "method": "Build the Studio preview and export a .avatar file. Load it in a fresh browser session.",
+          "verification": "Compare identical poses in both apps. Confirm that the browser needs no source photos."
+        },
+        {
+          "stage": 3,
+          "goal": "Reconstruct a likeness",
+          "method": "Fit a head from one photo, then repeat with extra angles. Keep one real view aside for evaluation.",
+          "verification": "Compare the face with the held-out view. Ask the subject to check identity while smiling and speaking."
+        }
+      ],
+      "references": {
+        "OpenAI image editing": "https://developers.openai.com/api/docs/guides/image-generation",
+        "GPT-Live sessions": "https://developers.openai.com/api/docs/guides/live-conversations",
+        "DECA research": "https://deca.is.tue.mpg.de/",
+        "glTF morph targets": "https://github.com/KhronosGroup/glTF-Tutorials/blob/main/gltfTutorial/gltfTutorial_017_SimpleMorphTarget.md"
+      }
+    }
+  ]
+}
