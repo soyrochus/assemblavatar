@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test"
 import { resolveConfig } from "../../packages/config"
+import { resultHeader } from "../../packages/protocol"
 import { adapter, verify } from "../../apps/server/agent/openai"
 import { stage, type Transport } from "../../apps/server/agent/openai/workspace"
 import { basicAgent, agentSettings, type Profile } from "../../apps/server/agent/profiles"
@@ -432,6 +433,69 @@ test("SDK registers web search only when selected, with or without a workspace",
     }
 })
 
+test("news answers survive missing citations, mismatched URLs and unfamiliar search metadata", async () => {
+  const article = "https://news.example/valencia"
+  const answer = {
+    ...output,
+    title: "Local news",
+    panelMarkdown: "Today's headlines.",
+    spokenSummary: "Here are today's headlines.",
+  }
+  const action = { type: "search", sources: [{ type: "url", url: article }] }
+  const completed = { id: "ws_1", type: "web_search_call", status: "completed", action }
+  let calls: unknown[] = []
+  const h = await adapter(v, async (url, init) => {
+    const data = await (await mock(() => answer)(url, init)).json()
+    data.output.unshift(...calls)
+    return Response.json(data)
+  })({ ...plain, web: true }, job.signal)
+  const question = { ...job, text: "What is in the news in Valencia?" }
+  try {
+    // Permission to search alone never counts as a completed lookup.
+    const noSearch = await h.run(question)
+    expect(noSearch.web).toBeUndefined()
+    expect(resultHeader(noSearch).webSearched).toBeUndefined()
+    for (const [markdown, metadata] of [
+      ["Today's headlines.", action],
+      ["[News](" + article + "?utm_source=openai)", action],
+      ["[Story](https://other.example/)", { type: "search", sources: [] }],
+      ["A summary without links.", { type: "future_action" }],
+      ["More headlines.", undefined],
+      [
+        "[Bad](javascript:alert)",
+        { type: "search", sources: [{ type: "url", url: "javascript:alert" }] },
+      ],
+    ] as const) {
+      answer.panelMarkdown = markdown
+      calls = [{ ...completed, action: metadata }]
+      const result = await h.run(question)
+      expect(result.outcome).toBe("answered")
+      expect(result.panelMarkdown).toBe(markdown)
+      expect(result.spokenSummary).toBe(answer.spokenSummary)
+      expect(result.web).toEqual([])
+      expect(resultHeader(result)).toMatchObject({ webSearched: true, webCount: 0 })
+    }
+    calls = [{ ...completed, id: "ws_failed", status: "failed" }, completed]
+    answer.panelMarkdown = "[News](" + article + ")"
+    expect((await h.run(question)).web).toEqual([{ url: article, title: "Web result" }])
+  } finally {
+    await h.close()
+  }
+})
+
+test("optional web links fit the report budget without truncating the answer", () => {
+  const links = Array.from({ length: 12 }, (_, i) => ({
+    url: "https://example.org/" + i + "/" + "x".repeat(1950),
+    title: "Long URL",
+  }))
+  const panelMarkdown = '"'.repeat(24000)
+  const result = verify({ ...output, panelMarkdown }, new Map(), false, links)
+  expect(result.panelMarkdown).toBe(panelMarkdown)
+  expect(result.web!.length).toBeLessThan(12)
+  expect(result.web!.length).toBeGreaterThan(0)
+  expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(62000)
+})
+
 test("completed searches can return a named feed without a URL or annotations", async () => {
   const weather = { type: "api", name: "oai-weather" }
   const question = { ...job, text: "Check the weather in Valencia, Spain" }
@@ -482,11 +546,13 @@ test("completed searches can return a named feed without a URL or annotations", 
     status = "completed"
     answer.panelMarkdown = "From oai-weather: [weather](https://unverified.example/)."
     sources = [
-      { type: "api", name: "oai-fake" },
+      { type: "api", name: "oai-transit" },
+      { type: "api", name: "<invalid>" },
+      { type: "api", name: "sk-" + "x".repeat(24) },
       { type: "other", name: weather.name },
       { type: "url", url: link },
     ]
-    await expect(h.run(question)).rejects.toThrow("WEB_SOURCES_UNVERIFIED")
+    expect((await h.run(question)).web).toEqual([{ feed: "oai-transit" }])
   } finally {
     await h.close()
   }
@@ -538,16 +604,21 @@ test("mixed web and folder answers separate provider-confirmed URLs from workspa
     expect(() => verify({ ...output, sourceIds: [url] }, new Map(), true, result.web)).toThrow(
       "INVALID_RESULT",
     )
-    for (const id of ["src_madeup", "javascript:alert(0)", "https://unverified.example/"]) {
-      cited = id
-      await expect(h.run(job)).rejects.toThrow("INVALID_RESULT")
-    }
+    cited = "src_madeup"
+    await expect(h.run(job)).rejects.toThrow("INVALID_RESULT")
     cited = url
     status = "failed"
     await expect(h.run(job)).rejects.toThrow("WEB_SEARCH_FAILED")
     status = "completed"
     includeSources = false
-    await expect(h.run(job)).rejects.toThrow("WEB_SOURCES_UNVERIFIED")
+    for (const id of [url, "turn123news0", "javascript:alert(0)", "https://unverified.example/"]) {
+      cited = id
+      const answer = await h.run(job)
+      expect(answer.spokenSummary).toBe(output.spokenSummary)
+      expect(answer.web).toEqual([])
+      expect(answer.sources).toEqual([])
+      expect(() => verify({ ...output, sourceIds: [id] }, new Map(), true, [])).toThrow("INVALID_RESULT")
+    }
   } finally {
     await h.close()
     await rm(root, { recursive: true, force: true })

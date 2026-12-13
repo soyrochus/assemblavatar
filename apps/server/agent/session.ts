@@ -373,7 +373,11 @@ export class Session {
       })
       if (this.active !== run) return
       this.transcript.flush()
-      if (result.web?.length) this.record("activity", "Verified web sources · " + result.web.length)
+      if (result.web)
+        this.record(
+          "activity",
+          result.web.length ? "Web sources · " + result.web.length : "Web search completed",
+        )
       if (!this.store(() => this.history.save(result))) return
       const card = { key: task, question: run.question, result }
       this.results.push(card)

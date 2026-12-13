@@ -100,6 +100,17 @@ export async function agentTest(page: Page) {
             job.progress("reading")
             if (job.text === "clock") await job.approve("Share time", "Clock", "test")
             await Bun.sleep(150)
+            if (p.web && job.text === "Local news?")
+              return {
+                outcome: "answered",
+                title: "News in Valencia",
+                spokenSummary: "There is a new train service.",
+                panelMarkdown:
+                  "The [new train service](https://unknown.example/) starts today. [Details](javascript:alert)",
+                resultId: crypto.randomUUID(),
+                sources: [],
+                web: [],
+              }
             if (p.web && job.text === "Valencia weather?")
               return {
                 outcome: "answered",
@@ -243,8 +254,20 @@ export async function agentTest(page: Page) {
     await body.getByText("Weather feed via OpenAI").waitFor()
     assert.equal(await body.locator("a").count(), 0)
     assert.doesNotMatch(await body.innerText(), /turn324244|unverified\.example/)
-    await ask("broken search")
+    await ask("Local news?")
     const status = page.locator(".agent-status")
+    await status
+      .filter({ hasText: "Web search completed" })
+      .filter({ hasText: "Summary delivered to Live" })
+      .waitFor()
+    assert.equal(spoken.at(-1), "There is a new train service.")
+    const news = page.locator("article[data-kind=answer]").filter({ hasText: "News in Valencia" })
+    await news.getByRole("button", { name: "Show complete answer" }).click()
+    await news.getByText("new train service", { exact: true }).waitFor()
+    assert.equal(await news.getByRole("button", { name: /Sources/ }).count(), 0)
+    assert.equal(await news.locator("a").count(), 0)
+    assert.doesNotMatch(await news.innerText(), /unknown\.example|javascript:/)
+    await ask("broken search")
     await status.filter({ hasText: "The web search failed" }).waitFor()
     await Promise.race([
       failureDelivered,
@@ -339,7 +362,7 @@ export async function agentTest(page: Page) {
     await click("End call")
     await finished
     await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
-    assert.equal(runs, 6)
+    assert.equal(runs, 7)
     assert.match(spoken.at(-1)!, /web search failed/)
     await click("Saved conversations")
     await page.getByRole("button", { name: /Voice call ·/ }).click()
@@ -351,7 +374,7 @@ export async function agentTest(page: Page) {
     await click("Confirm deletion")
     await page.getByText("No saved conversations on this page.").waitFor()
     await page.keyboard.press("Escape")
-    assert.equal(runs, 6)
+    assert.equal(runs, 7)
     await click("Remove folder")
     await agent.selectOption("")
     await agent.selectOption("agent")

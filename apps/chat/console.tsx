@@ -59,12 +59,14 @@ export function Console({
       </div>
       <div role="status" className="agent-status">
         {status}
-        {webCount > 0 && (
+        {webCount > 0 ? (
           <span>
             {" "}
             · {webCount} web {webCount === 1 ? "source" : "sources"}
           </span>
-        )}
+        ) : last?.result?.webSearched ? (
+          <span> · Web search completed</span>
+        ) : null}
         {view.notice && <div>{view.notice}</div>}
       </div>
       <div className="agent-actions">

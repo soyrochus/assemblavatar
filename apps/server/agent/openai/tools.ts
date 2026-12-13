@@ -7,6 +7,7 @@ import type { Project } from "./workspace"
 
 const child = (dir: string, name: string) => (dir === "." ? name : dir + "/" + name)
 const unavailable = "Unavailable in this workspace. Check the relative path with list_project_files."
+export const workspaceSourcePrefix = "src_"
 
 // Both searches use the same traversal policy. A filename search never
 // opens a file. Content search implements fixed-string grep without a shell.
@@ -155,7 +156,7 @@ export function bindings(p: Profile, job: Job, project?: Project) {
             return deliver("Invalid range. Request 1-120 lines.")
           const data = await project.read(path).catch(() => null)
           if (!data) return deliver(unavailable)
-          const id = "src_" + crypto.randomUUID()
+          const id = workspaceSourcePrefix + crypto.randomUUID()
           let text = "",
             end = firstLine - 1,
             i = 0

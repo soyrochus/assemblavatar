@@ -110,11 +110,12 @@ const webLink = z.strictObject({
       }
     }),
 })
-// Hosted search can cite a real-time data feed without a public URL.
-export const webFeed = z.enum(["oai-weather", "oai-sports", "oai-finance"])
+// Hosted search can name a feed without a public URL. Feed IDs are display data.
+export const webFeed = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
 export const webReference = z.union([webLink, z.strictObject({ feed: webFeed })])
 export type WebReference = z.infer<typeof webReference>
 const result = z.strictObject({
+  // Absent when no search ran. An empty list means a completed search without citations.
   web: z.array(webReference).max(12).optional(),
   resultId: id,
   outcome: z.enum(["answered", "clarification", "unavailable"]),
@@ -125,6 +126,7 @@ const result = z.strictObject({
 })
 export type VerifiedResult = z.infer<typeof result>
 const header = result.omit({ web: true, panelMarkdown: true, sources: true }).extend({
+  webSearched: z.boolean().optional(),
   webCount: z.int().min(0).max(12),
   sourceCount: z.int().min(0).max(12),
 })
@@ -136,6 +138,7 @@ export function resultHeader(r: VerifiedResult): ResultHeader {
     outcome,
     title,
     spokenSummary,
+    ...(r.web ? { webSearched: true } : {}),
     webCount: r.web?.length ?? 0,
     sourceCount: r.sources.length,
   }
@@ -226,7 +229,6 @@ const notices: Record<string, string> = {
   MODEL_UNAVAILABLE:
     "The agent could not complete the request. Check the model connection and try again.",
   WEB_SEARCH_FAILED: "The web search failed. I couldn’t check the requested information.",
-  WEB_SOURCES_UNVERIFIED: "The web search finished, but I couldn’t verify the sources for the answer.",
 }
 export function failureNotice(code: string) {
   return Object.hasOwn(notices, code) ? notices[code] : "The agent could not complete this task."

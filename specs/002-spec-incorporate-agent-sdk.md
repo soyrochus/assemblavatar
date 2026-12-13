@@ -272,9 +272,11 @@ Here `src_1` refers to [README lines 35–45](https://github.com/soyrochus/assem
 | `panelMarkdown` | Non-empty, at most 24 KiB UTF-8. Include steps, commands, assumptions, limitations and the evidence needed to use the result. It must make sense without hearing the summary. |
 | `sourceIds` | Workspace only. At most 12 distinct file evidence IDs. Project-specific answers require evidence. Clarification, unavailability and non-research tasks can omit citations by returning an empty array. |
 
-Keep web evidence separate. Check the status of hosted search calls, then accept HTTPS citations from provider annotations or exact URL matches in the provider’s source list. A completed search can also return a [real-time feed](https://developers.openai.com/api/docs/guides/tools-web-search#sources) without an HTTPS citation. Accept a feed only when the search action lists a source with `type: "api"` and the name `oai-weather`, `oai-sports` or `oai-finance`. Show the feed as plain text in the report and source list. Never infer it from the question or model output.
+Web citations are optional for every topic. Determine search completion from hosted tool status. A completed lookup can yield a valid answer and spoken summary even if citations are missing, malformed, unfamiliar or different from the links in the Markdown. Omit `web` when no search ran. Use an empty array when a search completed without displayable references. Set `webSearched` on the compact result header for completed searches. Show a web source count or **Web search completed** when the count is zero.
 
-Ignore malformed source entries individually. When a mixed answer repeats a confirmed web URL or feed name in `sourceIds`, classify it as a web reference before validating file IDs. An invented reference must still fail validation. A web reference cannot satisfy a required workspace citation. Display up to 12 distinct web references and show their count even when the panel is collapsed.
+Make HTTPS citations clickable only when a provider annotation supplies them or the exact URL appears in both the answer and a completed search’s source list. Render unmatched Markdown links as plain labels. Show a [real-time feed](https://developers.openai.com/api/docs/guides/tools-web-search#sources) as plain text when the search action supplies a safe feed identifier with `type: "api"`. The same rules apply to new feeds. Ignore malformed entries individually. Keep up to 12 distinct web references and drop optional references first if the report exceeds the byte limit.
+
+For mixed answers, validate workspace IDs issued by the tools and reject invented IDs in the reserved `src_` namespace. Ignore web references misplaced in `sourceIds` when validating workspace evidence. A web reference cannot satisfy a required workspace citation.
 
 Validate lengths and content after parsing, with all fields for the selected schema required and unknown keys rejected. Reject a missing, invalid or refused result. Surface a safe failure and allow the user to request a retry. Never speak arbitrary fallback text from an exception, a failed parse, an agent tool or the first paragraph of a long answer. For overlong speech, preserve an otherwise valid panel and use a local, translated notice that the answer is available. If validation or the provider’s token budget is uncertain, omit the append.
 
@@ -296,7 +298,7 @@ type VerifiedResult = {
   spokenSummary: string | null
   panelMarkdown: string
   sources: Source[]
-  web?: ({ title: string; url: string } | { feed: "oai-weather" | "oai-sports" | "oai-finance" })[]
+  web?: ({ title: string; url: string } | { feed: string })[]
 }
 ```
 
@@ -365,7 +367,7 @@ Maintain separate state for the call, the active task, and the audio actually re
 
 **Ordering.** On each completion, validate subject, session generation, task ID, revision, cancellation status and output. Commit the result and verified context once. Emit `result.ready` before any speech request. Chat stores the result in its in-memory view model, updates the console or unread indicator and sends `result.received`. A collapsed console still acknowledges receipt. A receipt means available to the user, not read. After five seconds without receipt, retain the result for replay and suppress automatic speech. A late receipt never revives a silenced summary.
 
-**Failures.** A failed search and a completed search with unverified sources have separate notices. A client accepting `task.failed` in a call sends `failure.received` with the task key. Only the matching receipt can release the broker’s fixed failure notice. Apply the same deadline, interruption and console-only checks as for results. Never add failed output to conversation history. A rejected or missing spoken summary for an otherwise valid panel may use a fixed notice that the written answer is available.
+**Failures.** Report a search failure when the agent attempted a search and no search call completed. Missing citations never trigger failure notices. A client accepting `task.failed` in a call sends `failure.received` with the task key. Only the matching receipt can release the broker’s fixed failure notice. Apply the same deadline, interruption and console-only checks as for results. Never add failed output to conversation history. A rejected or missing spoken summary for an otherwise valid panel may use a fixed notice that the written answer is available.
 
 **Speech.** When ready, check that the revision is current, speech is permitted, the user has finished speaking and the agent call is connected. Hold while the user is speaking or an earlier utterance is audible. Re-evaluate on a quiet signal. After 15 seconds of waiting, keep the answer in the console and let the user request it. Claim the append once before sending. If receipt and cancellation race, check the generation again immediately before transmitting.
 
