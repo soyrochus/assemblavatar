@@ -3,7 +3,12 @@ import { resolve } from "node:path"
 import { loadConfig } from "../packages/config"
 import { ensureVision } from "./vision"
 const workspace = resolve(import.meta.dir, "..")
-export async function serve(studio = false, port = studio ? 5174 : 5173, offline = false) {
+export async function serve(
+  studio = false,
+  port = studio ? 5174 : 5173,
+  offline = false,
+  cacheDir?: string,
+) {
   if (studio) await ensureVision()
   let brokerPort = 8787
   try {
@@ -14,7 +19,11 @@ export async function serve(studio = false, port = studio ? 5174 : 5173, offline
   }
   const server: ViteDevServer = await createServer({
     root: resolve(workspace, studio ? "apps/studio" : "apps/chat"),
+    cacheDir,
     envDir: false,
+    // Rolldown uses cwd when naming shared chunks. Keep cached imports stable
+    // while the broker still reads .env and workspaces from the launch directory.
+    optimizeDeps: { rolldownOptions: { cwd: workspace } },
     server: {
       host: "localhost",
       port,

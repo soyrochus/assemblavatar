@@ -11,6 +11,7 @@ printf 'ASSEMBLAVATAR_PORT=17886\n' > "$XDG_CONFIG_HOME/assemblavatar/config.tom
 printf 'ASSEMBLAVATAR_PORT=17887\nASSEMBLAVATAR_LOOKAHEAD_MS=70\n' > .env
 printf 'ASSEMBLAVATAR_PORT=17888\n' > .env.local
 
+bun run --no-env-file "$root/tests/launch-deps.ts"
 "$root/start.sh" --web --no-open > launch.log 2>&1 &
 launcher=$!
 cleanup() {
