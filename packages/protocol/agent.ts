@@ -96,7 +96,7 @@ const source = z.strictObject({
     .optional(),
 })
 export type Source = z.infer<typeof source>
-export const webReference = z.strictObject({
+const webLink = z.strictObject({
   title: label,
   url: z
     .string()
@@ -110,6 +110,9 @@ export const webReference = z.strictObject({
       }
     }),
 })
+// Hosted search can cite a real-time data feed without a public URL.
+export const webFeed = z.enum(["oai-weather", "oai-sports", "oai-finance"])
+export const webReference = z.union([webLink, z.strictObject({ feed: webFeed })])
 export type WebReference = z.infer<typeof webReference>
 const result = z.strictObject({
   web: z.array(webReference).max(12).optional(),

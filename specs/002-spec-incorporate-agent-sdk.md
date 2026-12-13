@@ -133,7 +133,7 @@ Keep the existing flat TOML and dotenv parsers. Never change directory to a work
 | `OPENAI_API_KEY` | Existing secret. A single resolved value serves Live and the SDK provider. Missing or empty disables both. Model access and charges apply independently. |
 | `OPENAI_LIVE_MODEL`, `OPENAI_LIVE_VOICE` | Existing voice settings, including the browser’s per-call voice override. They do not select an agent. |
 | `OPENAI_AGENT_MODEL` | New, broker only. A compatible Responses model ID, 1–100 ASCII letters, digits, dot, underscore or hyphen. Start with [`gpt-5.4-mini`](https://developers.openai.com/api/docs/models/gpt-5.4-mini), which supports tools and structured output. An empty value disables the harness. Verify access with the chosen project. |
-| `ASSEMBLAVATAR_WORKSPACE_ROOT` | Linux broker directory exposed in the picker. Default `.` resolves to the process startup directory. Accept an absolute path for another root. Empty or invalid disables browsing. Saved workspaces are independently authorized. |
+| `ASSEMBLAVATAR_WORKSPACE_ROOT` | Linux broker directory exposed in the picker. Defaults to the Assemblavatar application directory. Explicit `.` selects the process startup directory. Accept an absolute path for another root. Empty or invalid disables browsing. Saved workspaces are independently authorized. |
 | `ASSEMBLAVATAR_AGENT_PROFILES` | `builtin` enables the single agent without saved workspaces. An absolute file path adds optional saved workspaces. Empty disables sessions. |
 | `ASSEMBLAVATAR_AGENT_PROMPT` | Editable default context for voice and text. Up to 4,000 characters, including line breaks. Empty removes the extra guidance. Visible in Chat, so keep secrets out. |
 | `ASSEMBLAVATAR_AGENT_ALLOW_WEB` | Default `true` makes the web search switch available. False, empty or invalid denies search, including direct API requests. This setting never turns search on automatically. |
@@ -211,6 +211,8 @@ Check interruptions, cancellation, refusal and final output before publishing an
 
 ### Server workspaces
 
+The Chat and combined launchers accept `--workspace-root DIR`. Resolve relative paths from the launch directory. Check the directory with the broker’s existing path and descriptor rules before starting. Set `ASSEMBLAVATAR_WORKSPACE_ROOT` for that launch without changing the working directory or the location of `.env`. Reject an unavailable directory or a running Chat instance that would ignore the requested root. Without the flag, preserve normal configuration precedence and preview reuse.
+
 The selected directory is the read-only boundary for the local agent. Only the trusted loopback deployment offers this feature. For local folders there is no SDK manifest, Python helper, subprocess, upload, checkout, inventory or copy at session creation. The broker pins a directory descriptor and binds the SDK tools to it. No shell, writes or generic host filesystem API are available.
 
 1. Resolve the browsing root at startup. For each directory request accept `.` or a relative path under that root. Reject traversal, absolute paths, backslashes, hidden components, control characters, links, `localfixture`, dependencies and common build outputs. Restrict relative paths to 200 characters. Return only the root label, a relative directory reference, a count and up to 100 names and kinds. Never include the absolute root or file contents. Bound a listing to 50,000 eligible entries.
@@ -270,7 +272,9 @@ Here `src_1` refers to [README lines 35–45](https://github.com/soyrochus/assem
 | `panelMarkdown` | Non-empty, at most 24 KiB UTF-8. Include steps, commands, assumptions, limitations and the evidence needed to use the result. It must make sense without hearing the summary. |
 | `sourceIds` | Workspace only. At most 12 distinct file evidence IDs. Project-specific answers require evidence. Clarification, unavailability and non-research tasks can omit citations by returning an empty array. |
 
-Keep web evidence separate. Check the status of hosted search calls, then accept HTTPS citations from provider annotations or exact URL matches in the provider’s source list. Ignore malformed source entries individually. When a mixed answer repeats a confirmed web URL in `sourceIds`, classify it as a web reference before validating file IDs. An invented reference must still fail validation. A web reference cannot satisfy a required workspace citation. Display up to 12 web links and show their count even when the panel is collapsed.
+Keep web evidence separate. Check the status of hosted search calls, then accept HTTPS citations from provider annotations or exact URL matches in the provider’s source list. A completed search can also return a [real-time feed](https://developers.openai.com/api/docs/guides/tools-web-search#sources) without an HTTPS citation. Accept a feed only when the search action lists a source with `type: "api"` and the name `oai-weather`, `oai-sports` or `oai-finance`. Show the feed as plain text in the report and source list. Never infer it from the question or model output.
+
+Ignore malformed source entries individually. When a mixed answer repeats a confirmed web URL or feed name in `sourceIds`, classify it as a web reference before validating file IDs. An invented reference must still fail validation. A web reference cannot satisfy a required workspace citation. Display up to 12 distinct web references and show their count even when the panel is collapsed.
 
 Validate lengths and content after parsing, with all fields for the selected schema required and unknown keys rejected. Reject a missing, invalid or refused result. Surface a safe failure and allow the user to request a retry. Never speak arbitrary fallback text from an exception, a failed parse, an agent tool or the first paragraph of a long answer. For overlong speech, preserve an otherwise valid panel and use a local, translated notice that the answer is available. If validation or the provider’s token budget is uncertain, omit the append.
 
@@ -292,6 +296,7 @@ type VerifiedResult = {
   spokenSummary: string | null
   panelMarkdown: string
   sources: Source[]
+  web?: ({ title: string; url: string } | { feed: "oai-weather" | "oai-sports" | "oai-finance" })[]
 }
 ```
 

@@ -3,6 +3,12 @@ import { Copy, BookOpen } from "lucide-react"
 import { blocks, type Command, type WebReference, type VerifiedResult } from "@av/protocol"
 
 type Token = ReturnType<typeof blocks>[number]
+const feedLabels = {
+  "oai-weather": "Weather feed via OpenAI",
+  "oai-sports": "Sports feed via OpenAI",
+  "oai-finance": "Finance feed via OpenAI",
+}
+
 function tokens(items: Token[], web: WebReference[] = [], depth = 0): ReactNode {
   if (depth > 12) return items.map((x) => x.raw).join("")
   return items.map((t, i) => {
@@ -60,8 +66,12 @@ function tokens(items: Token[], web: WebReference[] = [], depth = 0): ReactNode 
           </div>
         )
       case "link": {
-        const ref = web.find((r) => r.url === t.href)
-        return ref ? (
+        const ref = web.find((r) => "url" in r && r.url === t.href)
+        if (!ref || !("url" in ref)) {
+          // Feed citations may contain internal handles or guessed URLs.
+          return <span key={i}>{web.some((r) => "feed" in r) ? t.text : t.raw}</span>
+        }
+        return (
           <a
             className="web-source"
             key={i}
@@ -73,8 +83,6 @@ function tokens(items: Token[], web: WebReference[] = [], depth = 0): ReactNode 
           >
             {new URL(ref.url).hostname}
           </a>
-        ) : (
-          <span key={i}>{t.raw}</span>
         )
       }
       case "text":
@@ -132,6 +140,13 @@ export const Result = memo(function Result({
           )}
         </div>
       ))}
+      {result.web?.map((w) =>
+        "feed" in w ? (
+          <div className="evidence" key={w.feed}>
+            {feedLabels[w.feed]}
+          </div>
+        ) : null,
+      )}
     </div>
   )
 })
@@ -141,17 +156,21 @@ export function Evidence({ result }: { result: Pick<VerifiedResult, "web" | "sou
       {!!result.web?.length && (
         <div className="evidence">
           <strong>Web sources</strong>
-          {result.web.map((w) => (
-            <a
-              key={w.url}
-              href={w.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-            >
-              {w.title} · {new URL(w.url).hostname}
-            </a>
-          ))}
+          {result.web.map((w) =>
+            "feed" in w ? (
+              <span key={w.feed}>{feedLabels[w.feed]}</span>
+            ) : (
+              <a
+                key={w.url}
+                href={w.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+              >
+                {w.title} · {new URL(w.url).hostname}
+              </a>
+            ),
+          )}
         </div>
       )}
       {!!result.sources.length && (

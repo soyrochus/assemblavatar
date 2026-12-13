@@ -38,11 +38,12 @@ From the repository root on Linux, run `./start.sh` to open Chat in your default
 | --------------------------- | ------------------------------------------------- |
 | `./start.sh`              | Chat, its local broker and desktop Studio         |
 | `./start-chat.sh`         | [Chat](http://localhost:5173) and its local broker |
+| `./start-chat.sh --workspace-root "$HOME/src"` | Chat with [server browsing](#choose-a-server-workspace) rooted at your `src` directory |
 | `./start-studio.sh`       | Desktop Studio                                    |
 | `./start-studio.sh --web` | [Studio browser preview](http://localhost:5174)    |
 | `./start.sh --web`        | Both browser apps and the local broker            |
 
-Add `--no-open` to print web addresses without opening browser tabs. The launchers reuse running previews with their existing settings. Press Ctrl+C to stop the apps started by that command. Closing desktop Studio also stops Chat if the same command started it.
+Add `--no-open` to print web addresses without opening browser tabs. The launchers reuse running previews with their existing settings. When you specify `--workspace-root`, stop any running Chat launcher first with Ctrl+C. Closing desktop Studio also stops Chat if the same command started it.
 
 You can invoke the scripts by path from another trusted directory. They read `.env` from the directory you launched them in. The first launch installs missing Bun dependencies from the lockfile and builds the native editor if needed. Subsequent desktop launches use the existing release binary. Run `bun run build:studio` after source changes, or use the development commands below.
 
@@ -110,7 +111,7 @@ Choose **Ask agent** or **Start call** when ready. To change the prompt or permi
 
 **Enable internet access** starts unchecked. Both text and voice sessions still contact OpenAI. Checking the box lets the agent use [OpenAI web search](https://developers.openai.com/api/docs/guides/tools-web-search) when needed. The agent can still answer without searching. Search queries can reach search providers, so keep confidential details out of web requests.
 
-**Did the agent search?** In the console, **Web search** at the top describes the session’s permissions. For the latest answer, look for the web source count. On any report, select **Sources** and look under **Web sources** for links matched to the search results. If a search fails or Chat cannot verify the sources, the console explains the problem.
+**Did the agent search?** In the console, **Web search** at the top describes the session’s permissions. For the latest answer, look for the web source count. On any report, select **Sources** and look under **Web sources**. Chat links to pages matched to the search results. For weather, sports and finance, [OpenAI can return a live data feed](https://developers.openai.com/api/docs/guides/tools-web-search#sources) without a public URL. Try “Check the weather in Valencia, Spain.” If the search uses that feed, the report and source list show **Weather feed via OpenAI**. If a search fails or Chat cannot verify the sources, the console explains the problem.
 
 If the checkbox is disabled, check [`ASSEMBLAVATAR_AGENT_ALLOW_WEB`](#configure-the-harness) on the broker. Its default of `true` lets users choose whether to enable search. If the **Agent** selector is missing, check that Chat is using the local broker with a configured API key and an enabled agent model and catalogue.
 
@@ -118,7 +119,7 @@ If the checkbox is disabled, check [`ASSEMBLAVATAR_AGENT_ALLOW_WEB`](#configure-
 
 The console shows your messages, the avatar’s replies, task status and agent reports. It follows spoken exchanges even when **Captions** is off. On a narrow screen, select **Console** to open it.
 
-- **Show complete answer** opens the full report. **Sources** shows the cited file lines and web links when available. Choose **Follow up** on an earlier report to include it in your next typed question.
+- **Show complete answer** opens the full report. **Sources** shows the cited file lines, web links and data feeds when available. Choose **Follow up** on an earlier report to include it in your next typed question.
 - During a call, **Read this section** asks for a short explanation of one block. **Console only** suppresses spoken task summaries and failure notices. **Stop speaking** interrupts audio. **Cancel task** stops work in progress. Submitting a new task replaces pending work.
 - Scroll up to pause automatic scrolling. **Jump to latest** returns to the newest messages. **Hide console** preserves your unsent draft and stops history downloads while the avatar can still speak.
 
@@ -134,15 +135,17 @@ On Linux the database lives at `$XDG_DATA_HOME/assemblavatar/chat/history.sqlite
 
 #### Choose a server workspace
 
-The picker starts in the Linux broker’s working directory. If you run `./start-chat.sh` from the Assemblavatar repository, you can choose the repository itself or open a subfolder such as `specs`. To browse other projects, set the parent directory in the broker’s environment or `.env` and restart Chat. For example, this command makes projects under your account’s `src` directory available to the picker.
+On Linux, **Browse server** starts in the Assemblavatar application directory by default, even if you launch Chat from another directory. To browse other projects, set the top folder for this launch with `--workspace-root`. Both `./start-chat.sh` and `./start.sh` accept this option.
 
 ```sh
-ASSEMBLAVATAR_WORKSPACE_ROOT="$HOME/src" ./start-chat.sh
+./start-chat.sh --workspace-root "$HOME/src"
 ```
 
-In `.env` or `config.toml`, use an absolute path such as `/home/alex/src`. A value of `.` uses the startup directory. An empty value disables browsing and leaves saved workspaces available.
+In Chat, select **Agent** → **Browse server**, open a project, then choose **Use this folder**. If you choose `$HOME/src/project-a`, the agent can search that project and its subfolders. Sibling projects stay outside the session. Choosing the root itself gives the agent access to eligible files across the whole tree.
 
-Only the folder you confirm becomes the agent’s workspace. The browser requests one level of names at a time and sends a directory reference when you start. There is no file upload, indexing step or temporary copy. The agent can search recursively and read line ranges on demand. A new search sees files added or edited during the session.
+The flag accepts an absolute path or a path relative to the directory you launched from. It sets `ASSEMBLAVATAR_WORKSPACE_ROOT` for this launch and leaves the working directory and `.env` lookup unchanged. Without the flag, the [usual configuration order](#configuration) applies. In the environment, `.env` or `config.toml`, set `ASSEMBLAVATAR_WORKSPACE_ROOT` to an absolute path such as `/home/alex/src`, to `.` for the launch directory, or to an empty value to disable browsing. Separately configured saved workspaces remain available.
+
+The browser requests one level of names at a time and sends a directory reference when you start. There is no file upload, indexing step or temporary copy. The agent uses read-only tools on the broker machine to list directories, find files by name, search for literal text and read line ranges. A new search sees files added or edited during the session. The agent cannot run shell commands or change files.
 
 Choose a directory whose contents you have permission to share. The tools read UTF-8 text up to 4 MiB per file. They skip hidden paths, links, common credential files, `localfixture`, dependency trees and common build outputs. These filters cannot identify every secret. For the precise limits see the [workspace specification](specs/002-spec-incorporate-agent-sdk.md#server-workspaces).
 

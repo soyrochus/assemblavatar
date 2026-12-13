@@ -432,6 +432,66 @@ test("SDK registers web search only when selected, with or without a workspace",
     }
 })
 
+test("completed searches can return a named feed without a URL or annotations", async () => {
+  const weather = { type: "api", name: "oai-weather" }
+  const question = { ...job, text: "Check the weather in Valencia, Spain" }
+  const answer = {
+    ...output,
+    title: "Weather in Valencia",
+    panelMarkdown: "Sunny. [Weather tool result](turn324244forecast0)",
+    spokenSummary: "It's sunny in Valencia.",
+  }
+  let sources: unknown[] = [weather]
+  let status = "completed"
+  const h = await adapter(v, async (url, init) => {
+    const data = await (await mock(() => answer)(url, init)).json()
+    data.output.unshift({
+      id: "ws_1",
+      type: "web_search_call",
+      status,
+      action: { type: "search", queries: ["weather: Valencia, Spain"], sources },
+    })
+    return Response.json(data)
+  })({ ...plain, web: true }, job.signal)
+  try {
+    const result = await h.run(question)
+    expect(result.web).toEqual([{ feed: "oai-weather" }])
+    expect(result.spokenSummary).toBe(answer.spokenSummary)
+    expect(result.sources).toEqual([])
+    expect(() => verify({ ...answer, sourceIds: [weather.name] }, new Map(), true, result.web)).toThrow(
+      "INVALID_RESULT",
+    )
+    const link = "https://example.org/news"
+    answer.panelMarkdown = "See [news](" + link + ") and [details](https://unverified.example/)."
+    sources = [
+      weather,
+      weather,
+      null,
+      { type: "api", name: "oai-sports" },
+      { type: "api", name: "oai-finance" },
+      { type: "url", url: link },
+    ]
+    expect((await h.run(question)).web).toEqual([
+      { feed: "oai-weather" },
+      { feed: "oai-sports" },
+      { feed: "oai-finance" },
+      { title: "Web result", url: link },
+    ])
+    status = "failed"
+    await expect(h.run(question)).rejects.toThrow("WEB_SEARCH_FAILED")
+    status = "completed"
+    answer.panelMarkdown = "From oai-weather: [weather](https://unverified.example/)."
+    sources = [
+      { type: "api", name: "oai-fake" },
+      { type: "other", name: weather.name },
+      { type: "url", url: link },
+    ]
+    await expect(h.run(question)).rejects.toThrow("WEB_SOURCES_UNVERIFIED")
+  } finally {
+    await h.close()
+  }
+})
+
 test("mixed web and folder answers separate provider-confirmed URLs from workspace evidence", async () => {
   const url = "https://example.org/releases/"
   const annotated = url + "?utm_source=openai"
@@ -470,7 +530,10 @@ test("mixed web and folder answers separate provider-confirmed URLs from workspa
     const result = await h.run(job)
     expect(result.spokenSummary).toBe(output.spokenSummary)
     expect(result.sources).toEqual([])
-    expect(result.web?.map((s) => s.url)).toEqual([annotated, url])
+    expect(result.web).toEqual([
+      { title: "Release notes", url: annotated },
+      { title: "Web result", url },
+    ])
     // Even a confirmed URL cannot serve as proof of a workspace read.
     expect(() => verify({ ...output, sourceIds: [url] }, new Map(), true, result.web)).toThrow(
       "INVALID_RESULT",

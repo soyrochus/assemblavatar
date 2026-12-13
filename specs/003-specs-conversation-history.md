@@ -43,8 +43,8 @@ Use strict same-origin JSON POST routes under `/api/v1/agent` with no-store resp
 | Operation | Input | Output |
 | --- | --- | --- |
 | `sessions/{id}/history` | Optional exclusive `before` or `after` position | A chronological page of up to 20 entries, newest by default, with the current end position |
-| `sessions/{id}/result` | Result ID | Complete Markdown and verified links used for inline rendering |
-| `sessions/{id}/sources` | Result ID | Source titles, links, revisions and line ranges |
+| `sessions/{id}/result` | Result ID | Complete Markdown, verified links and named feeds used for rendering |
+| `sessions/{id}/sources` | Result ID | Source titles, links, named feeds, revisions and line ranges |
 | `archive` | Optional older-page cursor | Completed conversations belonging to this browser |
 | `archive/{id}/history`, `result`, `sources` | Same read requests | Read-only access for the archive owner |
 | `archive/{id}/delete` | Empty object | Remove this completed archive and dependent records |

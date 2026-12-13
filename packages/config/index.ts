@@ -1,6 +1,6 @@
 import registry from "./settings.json"
 import { readFileSync } from "node:fs"
-import { isAbsolute, join } from "node:path"
+import { isAbsolute, join, resolve } from "node:path"
 import { homedir } from "node:os"
 
 type Setting = keyof typeof registry
@@ -94,6 +94,12 @@ export function resolveConfig(os: Flat, env: Flat, file: Flat): Config {
           ? "file"
           : "default"
     sources[key] = source
+    // The built-in root is relative to the application. An explicit "." still
+    // selects the launch directory, which also supplies the working .env file.
+    if (source === "default" && key === "ASSEMBLAVATAR_WORKSPACE_ROOT") {
+      values[key] = resolve(import.meta.dir, "../..", registry[key].default)
+      continue
+    }
     try {
       values[key] = parse(key, source === "default" ? r.default : { os, dotenv: env, file }[source][key])
     } catch (error) {

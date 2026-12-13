@@ -2,10 +2,12 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./start.sh [chat|studio] [--web] [--no-open]"
+  echo "Usage: ./start.sh [chat|studio] [--web] [--no-open] [--workspace-root DIR]"
   echo "Start Chat and desktop Studio, or select one app."
   echo "  --web       Use the browser preview of Studio"
   echo "  --no-open   Print web URLs without opening browser tabs"
+  echo "  --workspace-root DIR   Set Chat's Browse server root (absolute or relative to this directory)"
+  echo "                         Defaults to the Assemblavatar directory unless configured"
 }
 
 root="$(cd -- "$(dirname -- "$0")" && pwd)"
@@ -15,13 +17,31 @@ case "${1:-}" in
 esac
 web=false
 open=true
-for arg in "$@"; do
-  case "$arg" in
+workspace_root=
+while (( $# )); do
+  case "$1" in
     --web) web=true ;;
     --no-open) open=false ;;
+    --workspace-root|--workspace-root=*)
+      if [[ "$app" == studio || -n "$workspace_root" ]]; then
+        echo "--workspace-root can be specified once when launching Chat." >&2
+        exit 2
+      fi
+      if [[ "$1" == --workspace-root ]]; then
+        shift
+        workspace_root="${1:-}"
+      else
+        workspace_root="${1#*=}"
+      fi
+      if [[ -z "$workspace_root" || "$workspace_root" == -* ]]; then
+        echo "--workspace-root requires a directory path." >&2
+        exit 2
+      fi
+      ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
+  shift
 done
 
 # Only dependency setup and builds run in the repository. The applications
@@ -47,4 +67,4 @@ if [[ "$app" != chat && "$web" == false && ! -x "$studio" ]]; then
   )
   if [[ "$app" == studio ]]; then exec "$studio"; fi
 fi
-exec bun run --no-env-file "$root/scripts/launch.ts" "$app" "$web" "$open"
+exec bun run --no-env-file "$root/scripts/launch.ts" "$app" "$web" "$open" "$workspace_root"
