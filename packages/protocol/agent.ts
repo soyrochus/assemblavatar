@@ -146,18 +146,24 @@ export const historyRequest = archiveRequest
   .extend({ after: position.optional() })
   .refine((q) => q.before === undefined || q.after === undefined)
 export type HistoryRequest = z.infer<typeof historyRequest>
+// A late caller fragment can continue the preceding bubble without changing
+// an already published history position. Absent on older conversations.
+const userJoin = z.enum(["", " "]).optional()
 const entry = z.strictObject({
   position,
   at: position,
   kind: z.enum(["user", "avatar", "typed", "activity", "notice", "answer"]),
   text: z.string().max(4000),
+  userJoin,
   result: header.optional(),
 })
 export type TimelineEntry = z.infer<typeof entry>
 export const historyPage = z.strictObject({
   last: position,
   entries: z.array(entry).max(20),
-  draft: z.strictObject({ kind: z.enum(["user", "avatar"]), text: z.string().max(4000) }).optional(),
+  draft: z
+    .strictObject({ kind: z.enum(["user", "avatar"]), text: z.string().max(4000), userJoin })
+    .optional(),
 })
 export type HistoryPage = z.infer<typeof historyPage>
 export const archives = z

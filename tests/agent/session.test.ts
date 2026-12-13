@@ -443,6 +443,88 @@ test("non-delegated transcript drafts settle in time order once and clear invali
   }
 })
 
+test("thinking pauses keep one caller draft until a long audio gap or a speaker change", async () => {
+  const f = fixture()
+  try {
+    const s = await f.start("live")
+    const page = async () => (await s.request("history", {})).json()
+    const speak = (start_ms: number, end_ms: number, delta: string, user = true) =>
+      f.event({
+        type: user ? "session.input_transcript.delta" : "session.output_transcript.delta",
+        start_ms,
+        end_ms,
+        delta,
+      })
+    speak(0, 100, "Could you inves")
+    speak(100, 400, "tigate")
+    await Bun.sleep(850)
+    expect(await page()).toMatchObject({ last: 0, draft: { text: "Could you investigate" } })
+    speak(2900, 3250, "whether")
+    speak(4300, 4700, "\n  this works")
+    speak(4700, 4750, "?")
+    expect(await page()).toMatchObject({
+      last: 0,
+      draft: { text: "Could you investigate whether this works?" },
+    })
+    speak(7251, 7700, "One more thing")
+    expect(await page()).toMatchObject({
+      last: 1,
+      entries: [{ kind: "user", text: "Could you investigate whether this works?" }],
+      draft: { kind: "user", text: "One more thing" },
+    })
+    speak(7700, 8000, "Go ahead", false)
+    speak(8000, 8200, "Thanks")
+    const after = await page()
+    expect(after.entries.map((row: { kind: string }) => row.kind)).toEqual(["user", "user", "avatar"])
+    expect(after.entries[1]).not.toHaveProperty("userJoin")
+    expect(after.draft).toEqual({ kind: "user", text: "Thanks" })
+    await s.command({ type: "audio.activity", user: false, speaker: true, muted: false, generation: 1 })
+    expect((await page()).draft).toBeUndefined()
+    speak(8300, 8500, "Actually")
+    expect((await page()).draft).toEqual({ kind: "user", text: "Actually" })
+    expect(f.jobs).toHaveLength(0)
+  } finally {
+    f.close()
+  }
+})
+
+test("a delegation can start during a thinking pause and a later continuation respects message boundaries", async () => {
+  const f = fixture()
+  try {
+    const s = await f.start("live")
+    const page = async () => (await s.request("history", {})).json()
+    const say = (start: number, delta: string) =>
+      f.event({
+        type: "session.input_transcript.delta",
+        start_ms: start,
+        end_ms: start + 300,
+        delta,
+      })
+    say(0, "slow")
+    f.event({
+      type: "session.delegation.created",
+      offset_ms: 400,
+      delegation: { id: "work", target: "client" },
+    })
+    await s.until("task.started")
+    expect(f.jobs.map((j) => j.text)).toEqual(["slow"])
+    say(2300, "question")
+    expect((await page()).draft).toEqual({ kind: "user", text: "question", userJoin: " " })
+    await s.command({ type: "turn.submit", text: "Typed\nnext line" })
+    await s.receipt()
+    say(2700, "New thought")
+    const after = await page()
+    expect(after.entries[1]).toMatchObject({ kind: "user", text: "question", userJoin: " " })
+    expect(after.entries).toContainEqual(
+      expect.objectContaining({ kind: "typed", text: "Typed\nnext line" }),
+    )
+    expect(after.draft).not.toHaveProperty("userJoin")
+  } finally {
+    f.release()
+    f.close()
+  }
+}, 2000)
+
 test("earlier report remains selectable after context eviction, compact snapshot and clear", async () => {
   const f = fixture()
   try {

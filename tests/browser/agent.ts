@@ -147,6 +147,7 @@ export async function agentTest(page: Page) {
     assert.equal(await field.inputValue(), "First\nquestion")
     await field.press("Enter")
     await page.getByRole("heading", { name: "Agent result" }).waitFor()
+    assert.equal(await page.locator('[data-kind="typed"] .utterance').textContent(), "First\nquestion")
     assert.ok(reads.length > 0 && reads.every((r) => r === "history"))
     await click("Show complete answer")
     await page.locator(".markdown").waitFor()
@@ -287,6 +288,29 @@ export async function agentTest(page: Page) {
     await log.getByText("Spoken turn 142", { exact: true }).waitFor()
     assert.equal(await log.getByText("Spoken turn 141", { exact: true }).count(), 1)
     await atBottom()
+    const phrase = (start: number, delta: string) =>
+      socket.onmessage({
+        data: JSON.stringify({
+          type: "session.input_transcript.delta",
+          event_id: "phrase" + start,
+          start_ms: start,
+          end_ms: start + 500,
+          delta,
+        }),
+      })
+    phrase(143000, "Could you check")
+    await log.getByText("Could you check…", { exact: true }).waitFor()
+    await page.waitForTimeout(850)
+    phrase(145500, "\n the notes")
+    await log.getByText("Could you check the notes…", { exact: true }).waitFor()
+    // Let the idle timer save the partial thought before its final delta arrives.
+    await log.getByText("Could you check the notes", { exact: true }).waitFor()
+    phrase(148500, "from Monday?")
+    const thought = "Could you check the notes from Monday?"
+    await log.getByText(thought, { exact: true }).waitFor()
+    phrase(151501, "Another question.")
+    await log.getByText(thought, { exact: true }).waitFor()
+    await log.getByText("Another question.", { exact: true }).waitFor()
     const finished = page.waitForResponse("**/end")
     await click("End call")
     await finished
@@ -296,6 +320,8 @@ export async function agentTest(page: Page) {
     await click("Saved conversations")
     await page.getByRole("button", { name: /Voice call ·/ }).click()
     await page.locator("dialog").getByText("Spoken turn 142", { exact: true }).waitFor()
+    await page.locator("dialog").getByText(thought, { exact: true }).waitFor()
+    await page.locator("dialog").getByText("Another question.", { exact: true }).waitFor()
     assert.equal(await page.getByRole("button", { name: "Follow up", exact: true }).count(), 0)
     await click("Delete conversation")
     await click("Confirm deletion")

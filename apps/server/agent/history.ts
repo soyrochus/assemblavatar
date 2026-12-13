@@ -59,7 +59,11 @@ export interface Reader {
 }
 export interface Conversation extends Reader {
   readonly last: number
-  append(kind: Exclude<TimelineEntry["kind"], "answer">, text: string): void
+  append(
+    kind: Exclude<TimelineEntry["kind"], "answer">,
+    text: string,
+    userJoin?: TimelineEntry["userJoin"],
+  ): void
   save(result: VerifiedResult): void
   clear(): void
   end(): void
@@ -188,9 +192,9 @@ export class History {
       Date.now(),
     )
     const last = () => this.last(id)
-    const append = (kind: TimelineEntry["kind"], text: string, result?: TimelineEntry["result"]) => {
+    const append = (data: Omit<TimelineEntry, "position" | "at">) => {
       const position = last() + 1
-      const entry: TimelineEntry = { position, at: Date.now(), kind, text, result }
+      const entry: TimelineEntry = { position, at: Date.now(), ...data }
       db.query("INSERT INTO timeline VALUES(?,?,?)").run(id, position, JSON.stringify(entry))
     }
     const clear = db.transaction(() => {
@@ -202,10 +206,10 @@ export class History {
       get last() {
         return last()
       },
-      append,
+      append: (kind, text, userJoin) => append({ kind, text, userJoin }),
       save: db.transaction((result: VerifiedResult) => {
         db.query("INSERT INTO reports VALUES(?,?,?)").run(id, result.resultId, JSON.stringify(result))
-        append("answer", "", resultHeader(result))
+        append({ kind: "answer", text: "", result: resultHeader(result) })
       }),
       clear,
       end: () => {

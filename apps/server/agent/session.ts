@@ -63,7 +63,10 @@ export class Session {
   private terminal?: Update
   private transcript = new Transcript(
     () => this.changed(),
-    (kind, text) => this.record(kind, text),
+    (kind, text, userJoin) => {
+      if (this.store(() => this.history.append(kind, text, userJoin)))
+        this.changed(userJoin === undefined)
+    },
   )
   private storageFailed = false
   // A failed commit must never announce an unavailable report or leave a
@@ -94,10 +97,9 @@ export class Session {
   result(id: string) {
     return this.history.result(id)
   }
-  private record(kind: "typed" | "notice" | "activity" | "user" | "avatar", text: string) {
-    const spoken = kind === "user" || kind === "avatar"
-    if (!spoken) this.transcript.flush()
-    if (this.store(() => this.history.append(kind, text))) this.changed(spoken)
+  private record(kind: "typed" | "notice" | "activity", text: string) {
+    this.transcript.flush()
+    if (this.store(() => this.history.append(kind, text))) this.changed()
   }
   private delivery?: Delivery
   private expiry?: ReturnType<typeof setTimeout>
@@ -285,9 +287,10 @@ export class Session {
       payload: { commandId },
     }
     this.terminal = undefined
-    this.transcript.flush()
-    if (section && previous) this.record("activity", "Section explanation requested · " + previous.title)
-    else if (!delegation) this.record("typed", question.slice(0, 4000))
+    if (delegation) this.transcript.publish()
+    else if (section && previous)
+      this.record("activity", "Section explanation requested · " + previous.title)
+    else this.record("typed", question.slice(0, 4000))
     if (this.abort.signal.aborted) return
     this.events.emit(status)
     const run: Run = {
@@ -485,6 +488,7 @@ export class Session {
         if (!this.voice) return 422
         if (c.generation <= this.activity) return 202
         this.activity = c.generation
+        if (c.speaker && !this.voice.speaker) this.transcript.avatarStarted()
         this.voice.activity(c.user && !c.muted, c.speaker)
         this.speak()
         break

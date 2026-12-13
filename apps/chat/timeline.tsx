@@ -1,5 +1,5 @@
-import { memo, useState, useRef, useEffect, useLayoutEffect } from "react"
-import type { Command, HistoryPage, HistoryRequest, ResultHeader } from "@av/protocol"
+import { memo, useState, useRef, useEffect, useLayoutEffect, useMemo } from "react"
+import type { Command, HistoryPage, HistoryRequest, ResultHeader, TimelineEntry } from "@av/protocol"
 import type { HistoryReader } from "./agent-client"
 import { Result, Evidence } from "./report"
 
@@ -73,6 +73,25 @@ type Direction = "earlier" | "later" | "latest" | "update"
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" })
 const empty: HistoryPage = { last: 0, entries: [] }
 const limit = 60
+
+// Keep page cursors and stored rows intact. A draft can extend the last
+// visible caller message, just as a delayed entry can in a saved conversation.
+function messages({ entries, draft, last }: HistoryPage) {
+  const rows: (Omit<TimelineEntry, "at"> & { at?: number })[] = []
+  function add(row: (typeof rows)[number]) {
+    const previous = rows.at(-1)
+    if (row.kind === "user" && previous?.kind === "user" && row.userJoin !== undefined) {
+      rows[rows.length - 1] = { ...previous, text: previous.text + row.userJoin + row.text }
+    } else rows.push(row)
+  }
+  entries.forEach(add)
+  if (draft) {
+    const suffix = draft.kind === "user" && /[.!?…]$/u.test(draft.text) ? "" : "…"
+    add({ ...draft, position: last + 1, text: draft.text + suffix })
+  }
+  return rows
+}
+
 export const Timeline = memo(function Timeline({
   reader,
   submitted,
@@ -91,6 +110,7 @@ export const Timeline = memo(function Timeline({
   const updating = useRef(false)
   const anchor = useRef<{ node: Element; top: number } | null>(null)
   const [page, show] = useState(empty)
+  const rows = useMemo(() => messages(page), [page])
   const [following, follow] = useState(true)
   const [loaded, mark] = useState(-1)
   const [loading, busy] = useState(false)
@@ -252,21 +272,19 @@ export const Timeline = memo(function Timeline({
             Earlier messages
           </button>
         )}
-        {page.entries.map((row) => (
+        {rows.map((row) => (
           <article key={row.position} data-position={row.position} data-kind={row.kind}>
-            <header>
+            {row.at === undefined ? (
               <strong>{labels[row.kind]}</strong>
-              <time dateTime={new Date(row.at).toISOString()}>{clock.format(row.at)}</time>
-            </header>
+            ) : (
+              <header>
+                <strong>{labels[row.kind]}</strong>
+                <time dateTime={new Date(row.at).toISOString()}>{clock.format(row.at)}</time>
+              </header>
+            )}
             {row.result ? report(row.result) : <div className="utterance">{row.text}</div>}
           </article>
         ))}
-        {page.draft && (
-          <article data-kind={page.draft.kind}>
-            <strong>{labels[page.draft.kind]}</strong>
-            <div className="utterance">{page.draft.text}…</div>
-          </article>
-        )}
         {!last && !page.draft && !failed && (
           <p>{loaded < 0 ? "Loading conversation…" : "Ask a question or give me a task."}</p>
         )}
