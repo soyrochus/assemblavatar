@@ -1,5 +1,8 @@
 import * as T from "three"
 import { baseline, type Avatar, type Controls } from "@av/avatar-format"
+import { Surface } from "@av/renderer"
+export { Surface }
+
 export const controls: Controls = {
   channels: baseline.map((id, i) => ({ id, max: 1, targets: [[1, i, 1]] })),
   speech: {
@@ -16,40 +19,8 @@ export const controls: Controls = {
     Listening: [0, 0, 0, 0, 0.04, 0, 0],
   },
 }
-export class Surface {
-  position: number[] = []
-  color: number[] = []
-  uv: number[] = []
-  triangles: number[] = []
-  morphs = baseline.map(() => [] as number[])
-  constructor(public moving: boolean) {}
-  grid(
-    cols: number,
-    rows: number,
-    tint: string,
-    fn: (u: number, v: number, pose: number) => T.Vector3,
-    shade?: (pt: T.Vector3, u: number, v: number) => T.Color,
-  ) {
-    const start = this.position.length / 3,
-      base = new T.Color(tint)
-    for (let j = 0; j <= rows; j++)
-      for (let i = 0; i <= cols; i++) {
-        const u = i / cols,
-          v = j / rows,
-          point = fn(u, v, -1)
-        this.position.push(...point.toArray())
-        this.color.push(...(shade ? shade(point, u, v) : base).toArray())
-        if (this.moving) this.morphs.forEach((xs, p) => xs.push(...fn(u, v, p).sub(point).toArray()))
-        if (j < rows && i < cols) {
-          const a = start + j * (cols + 1) + i,
-            b = a + cols + 1
-          this.triangles.push(a, a + 1, b, b, a + 1, b + 1)
-        }
-      }
-  }
-}
-// Only generated attributes can enter the file. Split mobile vertices from still geometry.
-export function assemble(still: Surface, moving: Surface, texture?: Uint8Array): Avatar {
+// Only generated attributes can enter the file. A portrait animates both materials.
+export function assemble(base: Surface, moving: Surface, texture?: Uint8Array): Avatar {
   const chunks: Uint8Array[] = [],
     accessors: object[] = [],
     bufferViews: object[] = []
@@ -80,7 +51,7 @@ export function assemble(still: Surface, moving: Surface, texture?: Uint8Array):
     })
     return accessors.length - 1
   }
-  const meshes = [still, moving].map((s) => {
+  const meshes = [base, moving].map((s) => {
     const pos = new Float32Array(s.position.map((x) => x * 0.1)),
       tri = new Uint32Array(s.triangles)
     const geo = new T.BufferGeometry()
@@ -167,11 +138,13 @@ export function assemble(still: Surface, moving: Surface, texture?: Uint8Array):
     glb.set(a, start)
     start += a.length
   }
+  const bindings = structuredClone(controls)
+  if (base.moving) bindings.channels.forEach((channel, i) => channel.targets.push([0, i, 1]))
   return {
     name: "Mira",
     glb,
-    controls: structuredClone(controls),
-    counts: [0, 7],
+    controls: bindings,
+    counts: [base.moving ? baseline.length : 0, baseline.length],
     requiredControls: [...baseline],
     assets: [
       {

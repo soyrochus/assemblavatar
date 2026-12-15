@@ -2,6 +2,10 @@ import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { AvatarRuntime } from "@av/runtime"
 import type { Avatar } from "@av/avatar-format"
+import { fitLegacyPortrait } from "./legacy"
+export { portraitMotion } from "./lips"
+export { Surface } from "./surface"
+export { portraitMouth } from "./mouth"
 export type SceneOptions = {
   expression: Float32Array
   wire?: boolean
@@ -43,6 +47,7 @@ async function load(avatar: Avatar) {
   // GLTFLoader may resolve after a failed texture request, leaving a blank face.
   if (textureFailed) throw Error("The avatar texture could not be loaded.")
   const portrait = avatar.assets.some((a) => a.id === "av-portrait-1")
+  const studioPortrait = portrait && gltf.asset.generator === "Assemblavatar Portrait"
   const meshes: [T.Mesh, number][] = []
   const root = new T.Group()
   root.add(gltf.scene)
@@ -50,8 +55,9 @@ async function load(avatar: Avatar) {
     if (obj instanceof T.Mesh) {
       const assoc = gltf.parser.associations.get(obj)
       if (assoc?.meshes === undefined) throw Error("Missing binding")
-      // Portrait materials already contain light and colour from the photograph.
-      if (portrait && obj.material.map) {
+      // Both the photographic face and the fitted mouth have baked lighting.
+      const mouth = studioPortrait && assoc.meshes === 0 && obj.name === "Head"
+      if ((portrait && obj.material.map) || mouth) {
         const material = obj.material
         obj.material = new T.MeshBasicMaterial({
           alphaTest: material.alphaTest,
@@ -65,6 +71,7 @@ async function load(avatar: Avatar) {
       meshes.push([obj, assoc.meshes])
     }
   })
+  if (studioPortrait && avatar.counts[0] === 0) fitLegacyPortrait(meshes)
   const box = new T.Box3().setFromObject(root, true)
   const ext = box.getSize(new T.Vector3())
   if (!Number.isFinite(ext.length()) || Math.min(ext.x, ext.y) <= 0) throw Error("Empty head")
