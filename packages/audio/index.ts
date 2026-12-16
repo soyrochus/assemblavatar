@@ -1,6 +1,7 @@
 import type { AvatarRuntime, Speech } from "@av/runtime"
 import gateUrl from "./worklet.js?url"
 import Analyzer from "./analysis.ts?worker"
+import Detector from "./detection.ts?worker"
 import a from "./clip0.wav"
 import b from "./clip1.wav"
 import c from "./clip2.wav"
@@ -8,9 +9,19 @@ import d from "./clip3.wav"
 export { default as clips } from "./clips.json"
 export type Cue = "Speaking" | "Listening" | "Thinking" | "Interrupted" | "Idle"
 import { OutputClock } from "./clock"
+let nextCall = 0
+type Decision = { time: number; duration: number; reason: string }
+type Meter = { level: number; floor: number; score: number; reflected: boolean }
 export class Player {
   private receiver?: HTMLAudioElement
   private worker?: Worker
+  private detector?: Worker
+  private microphone?: MediaStreamAudioSourceNode
+  private detectorStatus = "Starting"
+  private meter?: Meter
+  private decisions: Decision[] = []
+  private action = "Normal volume"
+  private blocked = false
   private gate?: AudioWorkletNode
   private ctx = new AudioContext()
   private clock = new OutputClock()
@@ -29,6 +40,7 @@ export class Player {
     private delay: number,
     private cue: (s: Cue) => void,
     private finish: () => void,
+    private degraded?: (unavailable: boolean) => void,
   ) {
     this.epoch = runtime.epoch + 1
     this.volume = this.ctx.createGain()
@@ -37,6 +49,14 @@ export class Player {
   }
   get closed() {
     return this.done
+  }
+  get diagnostics() {
+    return {
+      status: this.detectorStatus,
+      meter: this.meter,
+      events: this.decisions,
+      action: this.action,
+    }
   }
   get duration() {
     return this.src?.buffer?.duration ?? 0
@@ -68,16 +88,40 @@ export class Player {
       outputChannelCount: [1],
       channelCount: 1,
       channelCountMode: "explicit",
-      processorOptions: { delay: this.delay, epoch: this.epoch },
+      processorOptions: { delay: this.delay, epoch: this.epoch, call: ++nextCall },
     }))
     gate.connect(this.volume)
     gate.port.onmessage = ({ data }) => {
       if (this.done) return
+      if (data.status) {
+        this.detectorStatus = data.status
+        this.degraded?.(data.status === "Unavailable")
+        if (data.status !== "Ready") this.meter = undefined
+        return
+      }
+      if (data.meter) {
+        this.meter = data
+        return
+      }
+      if (data.reason) {
+        this.decisions = [data, ...this.decisions.slice(0, 19)]
+        if (!this.blocked)
+          this.action = data.reason === "Checking speech" ? "Volume lowered" : "Normal volume"
+        return
+      }
+      if (data.resumed) {
+        this.blocked = false
+        this.action = "Normal volume"
+        return
+      }
       if (data.cut) {
+        this.blocked = true
+        this.action = "Waiting for a new reply"
         this.epoch = data.cut
         this.runtime.interrupt(this.epoch)
         this.speaking = false
         this.cue("Interrupted")
+        if (this.activeUser) this.cue("Listening")
         return
       }
       if (data.epoch !== this.epoch) return
@@ -108,7 +152,28 @@ export class Player {
   connect(track: MediaStreamTrack, mic = false) {
     if (this.done || !this.gate) return
     const stream = new MediaStream([track])
-    if (!mic) {
+    if (mic) {
+      this.microphone?.disconnect()
+      this.detector?.terminate()
+      this.microphone = this.ctx.createMediaStreamSource(stream)
+      this.microphone.connect(this.gate, 0, 1)
+      const failed = () => this.gate?.port.postMessage({ failed: true })
+      try {
+        const worker = (this.detector = new Detector())
+        const { port1, port2 } = new MessageChannel()
+        worker.onerror = worker.onmessageerror = () => {
+          if (worker === this.detector && !this.done) {
+            worker.terminate()
+            failed()
+          }
+        }
+        worker.postMessage(port1, [port1])
+        this.gate.port.postMessage({ detector: port2 }, [port2])
+      } catch {
+        this.detector?.terminate()
+        failed()
+      }
+    } else {
       // Chromium issue 40094084. Attach a silent sink to keep remote WebRTC decoding active.
       // Only the worklet path can reach the speakers.
       const sink = (this.receiver = new Audio())
@@ -116,8 +181,8 @@ export class Player {
       sink.volume = 0
       sink.srcObject = stream
       void sink.play().catch(() => {})
+      this.ctx.createMediaStreamSource(stream).connect(this.gate)
     }
-    this.ctx.createMediaStreamSource(stream).connect(this.gate, 0, mic ? 1 : 0)
   }
   mute(on: boolean) {
     this.gate?.port.postMessage({ mute: on })
@@ -165,6 +230,10 @@ export class Player {
     }
     this.src?.stop()
     this.gate?.disconnect()
+    this.microphone?.disconnect()
+    this.detector?.terminate()
+    this.decisions = []
+    this.meter = undefined
     this.worker?.terminate()
     this.runtime.interrupt(this.epoch + 1)
     void this.ctx.close()

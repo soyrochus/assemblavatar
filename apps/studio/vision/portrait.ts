@@ -1,4 +1,5 @@
-import { Color, Vector3 as V } from "three"
+import { Vector3 as V } from "three"
+import { portraitMouth, portraitMotion } from "@av/renderer"
 import { assemble, Surface } from "../mesh"
 import { mask, outline, triangles, scan, type Scan } from "./detect"
 import type { RefPhoto } from "../photos"
@@ -6,10 +7,7 @@ import license from "../../../models/Apache-2.0.txt?raw"
 
 type Point = { x: number; y: number; z: number }
 const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
-const bell = (x: number) => Math.exp(-x * x)
 const mid = (a: Point, b: Point) => new V().addVectors(a, b).multiplyScalar(0.5)
-const innerTop = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308]
-const innerBottom = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308]
 const eyes = [
   [
     [33, 246, 161, 160, 159, 158, 157, 173, 133],
@@ -105,22 +103,8 @@ function bridge(surface: Surface, top: number[], bottom: number[]) {
 }
 
 function buildFace(p: V[], look: Scan, photo: RefPhoto, texture: Awaited<ReturnType<typeof material>>) {
-  const face = new Surface(true),
-    mouth = new Surface(false)
-  const centre = mid(p[13], p[14]),
-    mouthWidth = p[291].distanceTo(p[61])
-  const inner = new Map<number, [number, V]>()
-  // A tiny landmark error at rest otherwise leaves a bright line of teeth.
-  const relaxed = Math.abs(p[13].y - p[14].y) < 0.08 * mouthWidth
-  innerTop.forEach((v, i) => {
-    const contact = mid(p[v], p[innerBottom[i]])
-    if (relaxed) {
-      p[v].copy(contact)
-      p[innerBottom[i]].copy(contact)
-    }
-    inner.set(v, [1, contact])
-    inner.set(innerBottom[i], [-1, contact])
-  })
+  const face = new Surface(true)
+  const { motion } = portraitMotion(p, look.points)
   const blink = new Map<number, [number, V]>()
   eyes.forEach(([top, bottom], k) =>
     top.forEach((a, i) => {
@@ -131,40 +115,17 @@ function buildFace(p: V[], look: Scan, photo: RefPhoto, texture: Awaited<ReturnT
     }),
   )
   const vertex = (v: V, uv: Point, index: number, follow = 1) => {
-    const base = face.position.length / 3,
-      edge = inner.get(index)
-    const x = (v.x - centre.x) / mouthWidth,
-      y = (v.y - centre.y) / mouthWidth
-    const lips = bell(x / 0.65) * bell(y / 0.35)
-    const side = edge?.[0] ?? (y > 0 ? 1 : -1)
-    const arc = edge ? clamp(1 - (2.36 * x) ** 2) : lips * clamp(1.35 - Math.abs(x) * 2)
-    const jaw = clamp((-y + 0.04) * 1.25) * follow
+    const deltas = motion(v, index, follow)
+    const eye = blink.get(index)
+    if (eye) deltas[eye[0]] = eye[1].clone().sub(v)
     face.position.push(v.x, v.y, v.z)
     face.color.push(1, 1, 1)
     face.uv.push(clamp(uv.x / photo.w), clamp(uv.y / photo.h))
-    for (let i = 0; i < 7; i++) {
-      const delta = new V()
-      if (i === 0) {
-        delta.y = -0.14 * jaw + (side < 0 ? -0.165 : 0.026) * arc
-        delta.z = -0.048 * jaw
-      }
-      if (i === 1) {
-        if (edge) delta.copy(edge[1]).sub(v)
-        else delta.set(0, -0.024 * y * lips, 0.008 * lips)
-      }
-      if (i === 2) delta.set(-0.31 * x * lips, side * 0.052 * arc, 0.092 * lips)
-      if (i === 3) delta.set(0.205 * x * lips, 0, 0)
-      if (i === 4) {
-        const lift = bell((Math.abs(x) - 0.54) / 0.47) * bell(y / 0.57)
-        const corner = clamp(x * x * 3.4) * bell(y / 0.58) * bell(x / 0.96)
-        // Jaw opening controls tooth exposure. A resting smile keeps the seam closed.
-        delta.set(0.18 * x * lift, 0.104 * corner, 0.018 * lift)
-      }
-      const eye = blink.get(index)
-      if (eye && eye[0] === i) delta.copy(eye[1]).sub(v)
-      face.morphs[i].push(...delta.toArray())
-    }
-    return base
+    face.morphs.forEach((xs, i) => {
+      const delta = deltas[i]
+      if (delta) xs.push(delta.x, delta.y, delta.z)
+      else xs.push(0, 0, 0)
+    })
   }
   for (let i = 0; i < 468; i++) vertex(p[i], look.points[i], i)
   face.triangles.push(...triangles)
@@ -192,7 +153,7 @@ function buildFace(p: V[], look: Scan, photo: RefPhoto, texture: Awaited<ReturnT
       if (texture.inside(tex.x + dx * r, tex.y + dy * r)) extent = r
     }
     extent += 0.018
-    for (let k = 0; k <= steps; k++) {
+    for (let k = 1; k <= steps; k++) {
       const h = k / steps,
         r = h * extent,
         uv = new V(tex.x + dx * r, tex.y + dy * r)
@@ -201,49 +162,20 @@ function buildFace(p: V[], look: Scan, photo: RefPhoto, texture: Awaited<ReturnT
       point.y -= (dy * r) / texture.d
       point.z -= 0.19 * r + 0.16 * h * h * h
       vertex(point, uv, -1, 1 - clamp(h * 4))
-      const q = start + i * (steps + 1) + k,
-        next = start + ((i + 1) % n) * (steps + 1) + k
+      const q = start + i * steps + k - 1,
+        next = start + ((i + 1) % n) * steps + k - 1
+      // Share the actual jaw edge. Independently animated subdivisions
+      // along it used to leave thin cracks between the chin and the neck.
+      if (k === 1) {
+        face.triangles.push(t < 0.5 ? a : b, q, next)
+        if (t === 0.5) face.triangles.push(a, q, b)
+      }
       if (k < steps) {
         face.triangles.push(q, q + 1, next, next, q + 1, next + 1)
       }
     }
   }
-  // An inset curved oral cavity with a separate tooth surface. Never stretch
-  // a closed-mouth texture across an open jaw.
-  const z = centre.z
-  const enamel = new Color("#e8dacb")
-  const shadow = new Color("#271018")
-  mouth.grid(
-    36,
-    12,
-    "#421a20",
-    (u, v) => {
-      const x = (u - 0.5) * mouthWidth * 1.26
-      return new V(centre.x + x, centre.y + 0.06 - v * 0.3, z - 0.18 - 0.91 * x * x)
-    },
-    (_, u, v) =>
-      shadow.clone().lerp(new Color("#763c40"), bell((u - 0.5) / 0.28) * bell((v - 0.64) / 0.2)),
-  )
-  for (let i = 0; i < 8; i++) {
-    mouth.grid(
-      8,
-      5,
-      "#e5d7c8",
-      (u, v) => {
-        const x = ((i + 0.005 + 0.99 * u) / 8 - 0.5) * mouthWidth
-        return new V(
-          centre.x + x,
-          centre.y + 0.052 - v * (0.074 - 0.006 * Math.pow(2 * u - 1, 4) - 0.22 * x * x),
-          z - 0.075 - 0.99 * x * x - 0.012 * (u - 0.5) ** 2,
-        )
-      },
-      (_, u, v) => {
-        const shade = (0.26 + 0.58 * bell((v - 0.82) / 0.34)) * bell((i + u - 4) / 3.2)
-        return enamel.clone().multiplyScalar(shade * (1 - 0.45 * (2 * u - 1) ** 6))
-      },
-    )
-  }
-  const avatar = assemble(mouth, face, texture.png)
+  const avatar = assemble(portraitMouth(face.position, face.morphs), face, texture.png)
   avatar.name = "My avatar"
   avatar.assets = [
     {

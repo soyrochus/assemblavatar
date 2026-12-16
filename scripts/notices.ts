@@ -32,6 +32,7 @@ export function webNotices(studio: boolean) {
     return { name: m, version: pkg.version, license: pkg.license }
   })
   licenses.push(
+    "Speech detector v1 • Assemblavatar contributors, MIT. All coefficients are bundled in source.",
     "Demo audio • Original lines rendered offline by eSpeak NG. No speech engine is bundled.",
   )
   return { inventory, notice: licenses.join("\n\n") }

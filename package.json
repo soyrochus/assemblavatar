@@ -17,7 +17,7 @@
     "dev:server": "bun apps/server/main.ts",
     "build": "bun scripts/build.ts",
     "build:studio": "bun scripts/studio.ts build",
-    "test:unit": "bun test tests/unit",
+    "test:unit": "bun test tests/unit packages/renderer",
     "test:agent": "bun test tests/agent",
     "test:agent:live": "bun tests/agent/live.ts",
     "test:browser": "bun run build && bun tests/browser/run.ts",

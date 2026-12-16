@@ -82,6 +82,10 @@ Open [Chat](http://localhost:5173) with `./start-chat.sh`. You can use the built
 
 For all three online options, set `OPENAI_API_KEY` in the [broker configuration](#configuration). If Chat is already running, stop the launcher with Ctrl+C, run `./start-chat.sh` again and reload the page. Calls, agent requests and searches can incur charges. During a call, **Mute** stops microphone transmission and **Captions** toggles the text on the avatar.
 
+While the avatar speaks, Chat can briefly lower the volume to check for speech. A local detector compares the microphone with room noise and playback echo. A confirmed interruption stops the old reply. **Stop speaking** works manually even if detection is unavailable.
+
+Open **Settings → Microphone diagnostics** during a call to check input level, background level, speech confidence and recent local decisions. The last 20 decisions stay in memory until the call ends. The detector saves no audio. Nearby voices can still interrupt the avatar. Use **Mute** while listening in a crowded room.
+
 ### Choose the live voice
 
 Open **Live call** or **Settings** in Chat and use **Live call voice**. **Default** follows the broker's `OPENAI_LIVE_VOICE` setting, which falls back to `marin`. Selecting a named preset saves its ID in this browser when storage is available. Choose **Default** to clear that preference. Other users, avatar files, the configured model and the prerecorded demo are unaffected.

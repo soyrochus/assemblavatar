@@ -34,6 +34,7 @@ import { AgentClient, discover, type View } from "./agent-client"
 import { Console, Example } from "./console"
 import { AgentPicker, Disclosure, initialPreferences } from "./agent-settings"
 import type { AgentSetup, SessionMode, Command } from "@av/protocol"
+import { MicrophoneDiagnostics } from "./diagnostics"
 import "./chat.css"
 function Chat() {
   const [avatar, show] = useState<Avatar>(),
@@ -45,6 +46,7 @@ function Chat() {
   const [active, activate] = useState<number | null>(null),
     [live, toggle] = useState(false),
     [muted, mute] = useState(false)
+  const [degraded, setDegraded] = useState(false)
   const [volume, volumeTo] = useState(0.8),
     [cc, captions] = useState(false),
     [modal, dialog] = useState(""),
@@ -118,6 +120,7 @@ function Chat() {
     activate(null)
     tick(0)
     mute(false)
+    setDegraded(false)
     transcribe([])
     fail(reason)
   }
@@ -197,6 +200,7 @@ function Chat() {
         () => {
           if (player.current === p) end()
         },
+        setDegraded,
       )
       player.current = p
       try {
@@ -305,6 +309,11 @@ function Chat() {
           if (!playing && e.dataTransfer.files[0]) void load(e.dataTransfer.files[0])
         }}
       >
+        {degraded && (
+          <div role="status" className="alert">
+            Automatic interruption unavailable. Use Stop speaking to interrupt.
+          </div>
+        )}
         {error && (
           <div role="alert" className="alert">
             {error}
@@ -405,7 +414,7 @@ function Chat() {
                   }}
                 >
                   <Pause size={15} />
-                  {conversation ? "Stop speaking" : "Interrupt"}
+                  Stop speaking
                 </button>
               )}
             </Stage>
@@ -570,6 +579,7 @@ function Chat() {
         >
           {modal === "Settings" ? (
             <>
+              {playing && live && player.current && <MicrophoneDiagnostics player={player.current} />}
               {voicePicker}
               {picker ?? (
                 <p>Agents need a local broker with an OpenAI key and an enabled agent model.</p>

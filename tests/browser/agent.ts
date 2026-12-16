@@ -192,27 +192,35 @@ export async function agentTest(page: Page) {
     await prompt.fill("Use a friendly tone.")
     await web.check()
     assert.equal(await page.locator("input[webkitdirectory]").count(), 0)
-    await click("Browse server")
-    await click("Documents")
-    await page.getByText("brief.txt", { exact: true }).waitFor()
-    assert.equal(await page.locator(".directory-list").getByText(".env").count(), 0)
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
-    await click("Use this folder")
-    await click("Change folder")
-    await click(root.split("/").at(-1)!)
-    await click("Documents")
-    await click("Cancel")
-    assert.ok((await page.locator(".server-folder").innerText()).includes("/Documents"))
+    // Workspace browsing requires the Linux broker. Exercise the same
+    // voice and agent path without a directory on other platforms.
+    const folder = process.platform === "linux" ? "Documents" : undefined
+    if (folder) {
+      await click("Browse server")
+      await click("Documents")
+      await page.getByText("brief.txt", { exact: true }).waitFor()
+      assert.equal(await page.locator(".directory-list").getByText(".env").count(), 0)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
+      await click("Use this folder")
+      await click("Change folder")
+      await click(root.split("/").at(-1)!)
+      await click("Documents")
+      await click("Cancel")
+      assert.ok((await page.locator(".server-folder").innerText()).includes("/Documents"))
+    } else {
+      await page.getByText(/Server browsing is unavailable/).waitFor()
+      assert.equal(await page.getByRole("button", { name: "Browse server" }).count(), 0)
+    }
     assert.equal(setups.length, 1)
     const creation = page.waitForRequest("**/agent/sessions")
     await click("Start call")
     const request = await creation
     assert.ok(request.postData()!.length < 1024)
-    assert.equal(request.postDataJSON().directory.path, "Documents")
+    assert.equal(request.postDataJSON().directory?.path, folder)
     assert.ok(!("files" in request.postDataJSON()))
     await page.waitForFunction(() => window.testPeer?.data?.readyState === "open")
     assert.equal(await page.evaluate(() => window.testPeer.stream.getAudioTracks()[0].enabled), false)
-    assert.deepEqual(setups[1], { prompt: "Use a friendly tone.", web: true, path: "Documents" })
+    assert.deepEqual(setups[1], { prompt: "Use a friendly tone.", web: true, path: folder })
     assert.ok(instructions.includes("Use a friendly tone."))
     assert.ok(!instructions.includes("Team context"))
     socket.onopen()
@@ -375,7 +383,7 @@ export async function agentTest(page: Page) {
     await page.getByText("No saved conversations on this page.").waitFor()
     await page.keyboard.press("Escape")
     assert.equal(runs, 7)
-    await click("Remove folder")
+    if (folder) await click("Remove folder")
     await agent.selectOption("")
     await agent.selectOption("agent")
     assert.equal(await web.isChecked(), false)
@@ -383,7 +391,7 @@ export async function agentTest(page: Page) {
     assert.equal(await page.locator(".server-folder").count(), 0)
     await page.getByText("Voice · Default", { exact: false }).first().waitFor()
     console.log(
-      "Agent text, server workspace without uploads, approvals, inert Markdown, console, WebRTC attachment, receipt and end passed",
+      "Agent text, workspace availability, approvals, inert Markdown, console, WebRTC attachment, receipt and end passed",
     )
   } catch (e) {
     console.error((await page.locator("body").innerText()).slice(0, 800))

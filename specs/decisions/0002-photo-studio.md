@@ -12,7 +12,7 @@ The starting point is a recognisable talking portrait. A person with a single ph
 | --- | --- |
 | Real front photo | Required basis for facial geometry. Also supplies appearance until a different portrait is selected. |
 | Real additional views | The detector estimates the angle. A view between 10° and 65° off centre contributes bounded depth adjustments in an eye-centred coordinate system. |
-| Approved enhancement or custom portrait | A separate face detection provides texture coordinates on the original geometry. A person can switch back to the original. |
+| Approved enhancement or custom portrait | A separate face detection provides texture coordinates. Closed lips in the approved portrait bring the lips of the real front view together at rest. A person can switch back to the original. |
 | Generated side view | Visual comparison only. An invented profile cannot establish actual measurements. |
 | Expression | A local blendshape estimate sets the corresponding expression preset. A later example of the same expression replaces that preset. |
 | Evaluation | Excluded from automatic fitting and remote edits. Used only for evaluation in the manual workflow. |
@@ -24,6 +24,8 @@ Studio runs the MediaPipe face landmarker and selfie segmenter in its own webvie
 Google publishes model cards for the [face detector](https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20%28Short%20Range%29.pdf), [face mesh](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf), [blendshapes](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Blendshape%20V2.pdf) and [selfie segmentation](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Selfie%20Segmentation.pdf). The Studio distribution includes the associated Apache 2.0 terms and notices. No DECA or FLAME component is used.
 
 The [portrait builder](../../apps/studio/vision/portrait.ts) uses 468 facial points, an additional surface around the head and shoulders, a segmented photographic texture, an inset mouth and seven movement controls. Rendering uses the photograph's baked light and a narrow field of view. A masked material preserves the outline. Keep the matching Chat build with the exported file, since the first preview reader rejected masked materials.
+
+The [mouth lining](../../packages/renderer/mouth.ts) follows both inner lip contours in every movement target. The upper teeth stay fixed behind the moving lips. Their shape and shading are estimates based on mouth width and curvature. Studio and Chat also fit this lining in memory when opening the original fixed-mouth portrait format. Existing files are unchanged. Rebuilding from photos embeds the new geometry in the export.
 
 ## Optional OpenAI preparation
 

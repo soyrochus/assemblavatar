@@ -5,6 +5,7 @@ import vision from "../models/vision.json"
 export async function verifyAssets(assets = registry) {
   const expected = [
     "apps/chat/public/mira.avatar",
+    "packages/audio/detector.ts",
     ...[0, 1, 2, 3].map((i) => "packages/audio/clip" + i + ".wav"),
   ]
   if (assets.length !== expected.length || expected.some((path) => !assets.some((a) => a.path === path)))
@@ -14,6 +15,7 @@ export async function verifyAssets(assets = registry) {
     if (
       !(await file.exists()) ||
       (await hash(new Uint8Array(await file.arrayBuffer()))) !== asset.sha256 ||
+      ("bytes" in asset && asset.bytes !== file.size) ||
       !asset.credit ||
       !asset.license ||
       !asset.source ||
