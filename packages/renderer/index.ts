@@ -1,7 +1,7 @@
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { AvatarRuntime } from "@av/runtime"
-import type { Avatar } from "@av/avatar-format"
+import { baseline, type Avatar } from "@av/avatar-format"
 import { fitLegacyPortrait } from "./legacy"
 export { portraitMotion } from "./lips"
 export { Surface } from "./surface"
@@ -71,7 +71,17 @@ async function load(avatar: Avatar) {
       meshes.push([obj, assoc.meshes])
     }
   })
-  if (studioPortrait && avatar.counts[0] === 0) fitLegacyPortrait(meshes)
+  if (
+    studioPortrait &&
+    avatar.controls.channels.length === baseline.length &&
+    avatar.controls.channels.every(
+      ({ id, targets }, i) =>
+        id === baseline[i] &&
+        targets.length === (avatar.counts[0] ? 2 : 1) &&
+        targets.every(([mesh, index, gain], k) => mesh === 1 - k && index === i && gain === 1),
+    )
+  )
+    fitLegacyPortrait(meshes)
   const box = new T.Box3().setFromObject(root, true)
   const ext = box.getSize(new T.Vector3())
   if (!Number.isFinite(ext.length()) || Math.min(ext.x, ext.y) <= 0) throw Error("Empty head")

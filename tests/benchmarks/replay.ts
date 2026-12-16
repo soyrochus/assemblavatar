@@ -1,4 +1,5 @@
 import vm from "node:vm"
+import type { Hop } from "../../packages/audio/detector"
 import { strict as assert } from "node:assert"
 import { OutputClock } from "../../packages/audio/clock"
 // Exercise the actual worklet using synthetic input. No sound device or provider.
@@ -44,6 +45,14 @@ for (const sampleRate of [44100, 48000])
       },
     })
     vm.runInContext(code, context)
+    // Inject labelled decisions so timing tests do not train the detector to
+    // regard a constant level as speech. Return each hop on the next block.
+    const queued: Hop[] = []
+    const detector = {
+      postMessage: (frame: Hop) => queued.push(frame),
+      onmessage(_message: { data: Hop & { score: number } }) {},
+    }
+    gate!.port.onmessage({ data: { detector } })
     const sizes = [64, 128, 256, 128].map((n) => ({
       remote: new Float32Array(n),
       mic: new Float32Array(n),
@@ -55,10 +64,14 @@ for (const sampleRate of [44100, 48000])
       const { remote, mic, out } = sizes[i % 4],
         phase = (frames % (sampleRate * 3)) / sampleRate
       remote.fill(phase < 1.6 ? 0.12 : phase > 2.2 ? -0.18 : 0)
-      mic.fill(phase > 1 && phase < 1.45 ? 0.2 : 0)
       out.fill(0)
       context.currentFrame = frames
       const before = performance.now()
+      while (queued.length) {
+        const data = queued.shift()!
+        const onset = (data.start % (sampleRate * 3)) / sampleRate
+        detector.onmessage({ data: { ...data, score: Number(onset >= 1 && onset < 1.45) } })
+      }
       gate!.process([[remote], [mic]], [[out]])
       costs.push(((performance.now() - before) * sampleRate) / out.length / 1000)
       if (first < 0 && out.some((x) => x !== 0)) first = frames + out.findIndex((x) => x !== 0)
@@ -70,6 +83,7 @@ for (const sampleRate of [44100, 48000])
     assert.equal(first, Math.round((sampleRate * delay) / 1000))
     costs.sort((a, b) => a - b)
     const pct = (p: number) => +(costs[Math.floor(costs.length * p)] * 100).toFixed(3)
+    assert(pct(0.99) < 50)
     results.push({
       sampleRate,
       delay,
@@ -141,3 +155,6 @@ console.log(
   "· 32 results · 32 stale completions dropped · p95 ms",
   costs.sort((a, b) => a - b)[30].toFixed(2),
 )
+
+import { roomReplay } from "./room"
+await roomReplay()

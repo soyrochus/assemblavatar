@@ -77,3 +77,59 @@ test("output ledger never seeks through silence or stale epochs", () => {
   expect(c.at(2, 640, 48000)).toBeNull()
   expect(c.at(1, 400, 48000)).toBeNull()
 })
+
+import { SpeechAnalysis } from "../../packages/audio/speech"
+test("60 labelled closure, release and vowel events follow the audible clock", () => {
+  for (const rate of [44100, 48000]) {
+    const errors: number[] = []
+    // Exercise the same 20 ms analysis chunks as the worker, with known
+    // transitions between the low and open bands of the speech estimator.
+    for (let trial = 0; trial < 20; trial++) {
+      const seal = 60 + trial * 2,
+        release = seal + 100,
+        peak = release + 80
+      const audio = Float32Array.from({ length: rate * 0.4 }, (_, i) => {
+        const ms = (i * 1000) / rate
+        const closed = ms >= seal && ms < release
+        const amp = closed
+          ? 0.04
+          : ms < seal
+            ? 0.07
+            : Math.max(0, 0.076 * (1 - Math.abs(ms - peak) / 130))
+        return amp * Math.sin((2 * Math.PI * (closed ? 180 : 700) * i) / rate)
+      })
+      const analysis = new SpeechAnalysis(),
+        runtime = new AvatarRuntime(a)
+      runtime.begin(1, rate)
+      const block = rate / 50
+      for (let start = 0; start < audio.length; start += block)
+        runtime.enqueue(
+          analysis.process({ epoch: 1, rate, start, frames: audio.subarray(start, start + block) }),
+        )
+      const gap: number[] = [],
+        contact: number[] = []
+      for (let ms = 0; ms < 400; ms += 5) {
+        const { weights } = runtime.sample({ ...input, audibleSample: Math.round((ms * rate) / 1000) })
+        gap.push(weights[1][0])
+        contact.push(weights[1][1])
+      }
+      const close = contact.findIndex((v) => v > 0.65)
+      const open = contact.findIndex((v, i) => i > close && v < 0.25 && gap[i] > 0.05)
+      expect(close).toBeGreaterThan(0)
+      expect(open).toBeGreaterThan(close)
+      const high = Math.max(...gap.slice(open))
+      expect(high).toBeGreaterThan(0.35)
+      errors.push(
+        Math.abs(close * 5 - seal),
+        Math.abs(open * 5 - release),
+        Math.abs(gap.indexOf(high, open) * 5 - peak),
+      )
+      runtime.dispose()
+    }
+    errors.sort((a, b) => a - b)
+    expect(errors).toHaveLength(60)
+    expect(errors[29]).toBeLessThanOrEqual(50)
+    expect(errors[56]).toBeLessThanOrEqual(100)
+    console.log("Labelled synthetic motion", { rate, median: errors[29], p95: errors[56] })
+  }
+})

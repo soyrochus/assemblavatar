@@ -3,6 +3,8 @@ import { strict as assert } from "node:assert"
 declare global {
   interface Window {
     testPeer: {
+      voice?: AudioBufferSourceNode
+      destination: MediaStreamAudioDestinationNode
       stream: MediaStream
       remote: GainNode
       mic: GainNode
@@ -35,6 +37,7 @@ export async function voiceTest(page: Page) {
     const answerSdp = await answerPeer(page, offerSdp)
     await route.fulfill({ json: { sessionId: "in-process", answerSdp } })
   })
+  await page.context().grantPermissions(["microphone"])
   await setupPeer(page)
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click()
   const status = async (name: string) => {
@@ -47,6 +50,7 @@ export async function voiceTest(page: Page) {
           badge: document.querySelector(".badge")?.textContent,
           error: document.querySelector(".alert")?.textContent,
           connection: window.testPeer?.pc.connectionState,
+          ice: window.testPeer?.pc.iceConnectionState,
           channel: window.testPeer?.data?.readyState,
         })),
       )
@@ -119,12 +123,42 @@ export async function voiceTest(page: Page) {
   await page.evaluate(() => {
     window.testPeer.mic.gain.value = 0.23
   })
+  // A loud pure tone is not a caller. Check the real worker and diagnostics,
+  // then inject the licensed rehearsal speech into the simulated microphone.
+  await page.waitForTimeout(380)
+  assert.equal(await page.locator(".badge").innerText(), "Speaking")
+  await click("Settings")
+  await page.getByText("Microphone diagnostics").press("Enter")
+  await page.locator(".mic-details").getByText("Ready", { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
+  await click("Close")
+  await page.evaluate(
+    async (encoded) => {
+      const p = window.testPeer
+      p.mic.gain.value = 0
+      const context = p.mic.context
+      const voice = context.createBufferSource()
+      voice.buffer = await context.decodeAudioData(
+        Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer,
+      )
+      voice.connect(p.destination)
+      voice.start()
+      p.voice = voice
+    },
+    Buffer.from(await Bun.file("packages/audio/clip3.wav").arrayBuffer()).toString("base64"),
+  )
   await status("Listening")
   await click("Mute")
   await page.waitForFunction(() => !window.testPeer.stream.getAudioTracks()[0].enabled)
   await status("Thinking")
+  await click("Settings")
+  await page.getByText("Microphone diagnostics").click()
+  await page.locator(".mic-details").getByText("Muted", { exact: true }).waitFor()
+  await page.locator(".mic-details li").filter({ hasText: "Speech confirmed" }).waitFor()
+  await click("Close")
   await page.evaluate(() => {
     window.testPeer.mic.gain.value = 0
+    window.testPeer.voice?.stop()
   })
   await click("Unmute")
   await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].enabled)
@@ -154,8 +188,25 @@ export async function voiceTest(page: Page) {
   await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].readyState === "ended")
   await status("Preview")
   assert.equal(await picker.inputValue(), "")
+  // Simulate a missing local detector. Playback and manual stop must survive.
+  await page.evaluate(() => {
+    const WorkerImpl = window.Worker
+    window.Worker = class extends WorkerImpl {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        if (String(url).includes("detection-")) throw Error("Offline detector test")
+        super(url, options)
+      }
+    }
+  })
   await click("Start call")
   await status("Listening")
+  await page.getByText(/Automatic interruption unavailable/).waitFor()
+  await page.evaluate(() => {
+    window.testPeer.remote.gain.value = 0.2
+  })
+  await status("Speaking")
+  await click("Stop speaking")
+  await status("Interrupted")
   assert.deepEqual(voices, ["cedar", undefined])
   await page.getByText("This call uses Echo.").waitFor()
   await page.evaluate(() => {
@@ -204,13 +255,19 @@ export async function setupPeer(page: Page) {
         osc.connect(gain)
         gain.connect(destination)
         osc.start()
-        return { gain, stream: destination.stream }
+        return { gain, stream: destination.stream, destination }
       }
       const local = makeTone(230),
         reply = makeTone(550)
       const pc = new RTCPeerConnection()
       pc.addTrack(reply.stream.getAudioTracks()[0], reply.stream)
-      window.testPeer = { pc, mic: local.gain, remote: reply.gain, stream: local.stream }
+      window.testPeer = {
+        pc,
+        destination: local.destination,
+        mic: local.gain,
+        remote: reply.gain,
+        stream: local.stream,
+      }
       pc.ondatachannel = ({ channel }) => {
         window.testPeer.data = channel
         const send = (type: string, client_event_id?: string) =>

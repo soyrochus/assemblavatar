@@ -37,7 +37,14 @@ const studio = staticServer("studio"),
   chat = staticServer("chat")
 const browser = await chromium.launch({
   executablePath,
-  args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+  // Both WebRTC peers live in this browser. Keep ICE functional on hosts
+  // where multicast DNS cannot resolve the browser's own local candidates.
+  args: [
+    "--enable-unsafe-swiftshader",
+    "--use-angle=swiftshader",
+    "--allow-loopback-in-peer-connection",
+    "--use-fake-device-for-media-stream",
+  ],
 })
 function observe(p: Page) {
   p.on("console", (m) => {

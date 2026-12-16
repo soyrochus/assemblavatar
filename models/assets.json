@@ -93,5 +93,25 @@
     "modification": "approved",
     "export": "denied",
     "training": "unknown"
+  },
+  {
+    "id": "detector.ts",
+    "path": "packages/audio/detector.ts",
+    "version": "1",
+    "sha256": "7f8062af5dcf02efc1673f1f5718a356be14eb3853d4d7f4628fadfdd6b2bdac",
+    "credit": "Assemblavatar contributors",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "source": "packages/audio/detector.ts",
+    "bytes": 4954,
+    "changes": "Original fixed-coefficient speech detector. All coefficients are included in source.",
+    "date": "2026-12-15",
+    "development": "approved",
+    "evaluation": "approved",
+    "distribution": "approved",
+    "commercial": "approved",
+    "modification": "approved",
+    "export": "denied",
+    "training": "unknown"
   }
 ]

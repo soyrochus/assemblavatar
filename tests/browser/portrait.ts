@@ -1,11 +1,15 @@
 import type { Browser, Page } from "playwright"
 import { strict as assert } from "node:assert"
 import { decode, inspect, type Avatar } from "../../packages/avatar-format"
+import { measureMotion } from "../fixtures/motion"
+import { lipContact } from "../../apps/studio/contact"
 import { innerTop, innerBottom } from "../../packages/renderer/lips"
 
 // Check the exported geometry. Matching both the base and every target
 // guarantees the rim stays attached even between poses during speech.
-function checkMouth({ glb, controls, counts }: Avatar) {
+function checkMouth(avatar: Avatar) {
+  const { glb, controls, counts } = avatar
+  assert(lipContact(avatar)?.passed, "full closure while smiling")
   const { json: g } = inspect(glb)
   const [mouth, face] = g.meshes.map((m) => m.primitives[0])
   const view = new DataView(glb.buffer, glb.byteOffset)
@@ -41,8 +45,15 @@ function checkMouth({ glb, controls, counts }: Avatar) {
       }
     }
   }
-  const jaw = face.targets![0].POSITION
-  assert(xyz(jaw, 13)[1] > xyz(jaw, 14)[1], "the jaw still opens")
+  function gap(target: number) {
+    const id = face.targets![target].POSITION
+    return (xyz(id, 13)[1] - xyz(id, 14)[1]) * 10
+  }
+  for (const [open, , round] of [controls.speech.open, controls.speech.round]) {
+    const ref = 0.191 * open + 0.104 * round
+    assert(Math.abs(gap(0) * open + gap(2) * round - ref) <= 0.1 * ref)
+  }
+  measureMotion(avatar, gap(0), gap(2))
 }
 
 export async function testPortrait(

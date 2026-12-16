@@ -1,25 +1,24 @@
 import * as T from "three"
 import { baseline } from "@av/avatar-format"
-import { portraitMotion } from "./lips"
+import { innerTop, innerBottom, portraitMotion } from "./lips"
 import { portraitMouth } from "./mouth"
 
-// Only the original Studio portrait has this fixed plate, eight teeth and
-// 468 landmarks + 36 subdivided contour strips. Work on the loaded GLB
-// buffers, leaving the original archive and its control bindings untouched.
+// Only touch loaded Studio geometry. The original archive is never rewritten.
 export function fitLegacyPortrait(meshes: [T.Mesh, number][]) {
   const head = meshes.find(([, i]) => i === 0)
   const face = meshes.find(([, i]) => i === 1)?.[0]
   if (!head || !face || meshes.length !== 2) return
   const mesh = head[0]
+  const fixed = !mesh.morphTargetInfluences
+  const lining = mesh.geometry.morphAttributes.position
   const { position, uv } = face.geometry.attributes
   const targets = face.geometry.morphAttributes.position
   const image = (face.material as T.MeshBasicMaterial).map?.image as ImageBitmap | undefined
   if (
     mesh.name !== "Head" ||
     face.name !== "Expression" ||
-    mesh.morphTargetInfluences ||
-    mesh.geometry.attributes.position.count !== 37 * 13 + 8 * 9 * 6 ||
-    position.count !== 468 + 36 * 6 * 49 ||
+    mesh.geometry.attributes.position.count !== (fixed ? 37 * 13 + 8 * 9 * 6 : 11 * 17 + 10 * 13 * 9) ||
+    position.count !== 468 + 36 * 6 * (fixed ? 49 : 48) ||
     !uv ||
     !image ||
     !targets ||
@@ -38,15 +37,51 @@ export function fitLegacyPortrait(meshes: [T.Mesh, number][]) {
     y: uv.getY(i) * image.height,
   }))
   const { motion, lipIndices } = portraitMotion(points, appearance)
+  if (!fixed) {
+    // The first paired rig has a distinctive set of lip deltas. Checking
+    // them also skips calibrated files and leaves edited morphs untouched.
+    if (
+      !lining ||
+      lining.length !== baseline.length ||
+      !baseline.every((id, i) => mesh.morphTargetDictionary?.[id] === i)
+    )
+      return
+    for (const i of lipIndices) {
+      const old = motion(points[i], i, 1, false)
+      for (const j of [0, 2]) {
+        const actual = new T.Vector3().fromBufferAttribute(targets[j], i).multiplyScalar(10)
+        if (actual.distanceTo(old[j]) > 1e-5) return
+      }
+    }
+    for (const [row, ids] of [
+      [0, innerTop],
+      [16, innerBottom],
+    ] as const) {
+      for (const [column, i] of ids.entries()) {
+        for (const j of [0, 2]) {
+          const rim = new T.Vector3().fromBufferAttribute(lining[j], row * 11 + column)
+          if (rim.distanceTo(new T.Vector3().fromBufferAttribute(targets[j], i)) > 1e-6) return
+        }
+      }
+    }
+  }
   for (const i of lipIndices) {
     const p = points[i]
-    position.setXYZ(i, p.x * 0.1, p.y * 0.1, p.z * 0.1)
-    motion(p, i).forEach((v, j) => targets[j].setXYZ(i, v.x * 0.1, v.y * 0.1, v.z * 0.1))
+    if (fixed) position.setXYZ(i, p.x * 0.1, p.y * 0.1, p.z * 0.1)
+    motion(p, i).forEach((v, j) => {
+      if (fixed || j === 0 || j === 2) targets[j].setXYZ(i, v.x * 0.1, v.y * 0.1, v.z * 0.1)
+    })
   }
   const mouth = portraitMouth(
     position.array,
     targets.map((a) => a.array),
   )
+  if (!fixed) {
+    for (const j of [0, 2]) {
+      lining![j] = new T.Float32BufferAttribute(mouth.morphs[j], 3)
+    }
+    return
+  }
   const replacement = new T.BufferGeometry()
   replacement.setAttribute("position", new T.Float32BufferAttribute(mouth.position, 3))
   replacement.setAttribute("color", new T.Float32BufferAttribute(mouth.color, 3))
