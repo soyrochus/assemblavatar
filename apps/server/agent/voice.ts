@@ -28,6 +28,7 @@ type Control = {
   type: string
   event_id?: string
   client_event_id?: string
+  error?: { client_event_id?: string }
   delta?: string
   start_ms: number
   end_ms: number
@@ -106,13 +107,17 @@ export class Voice {
     if (e.event_id) this.seen.add(e.event_id)
     if (this.seen.size > 2048) this.seen.delete(this.seen.values().next().value!)
     switch (e.type) {
-      case "error":
-        if (e.client_event_id?.startsWith("av_")) {
-          this.callbacks.rejected(e.client_event_id)
+      case "error": {
+        const id = e.error?.client_event_id ?? e.client_event_id
+        // The browser handles rejected visual context updates on the primary channel.
+        if (id?.startsWith("view_")) return
+        if (id?.startsWith("av_")) {
+          this.callbacks.rejected(id)
           break
         }
         this.callbacks.closed()
         break
+      }
       case "session.closed":
         this.callbacks.closed()
         break
@@ -164,7 +169,17 @@ export class Voice {
     }
   }
   get pending() {
-    return !!this.collecting || !!this.settle
+    // A visual event alone cannot hold a verified result past its receipt deadline.
+    return !!(this.collecting || this.settle) && this.fragments.some((f) => this.relevant(f))
+  }
+  private relevant(f: Fragment) {
+    const request = this.collecting
+    return (
+      f.user &&
+      !!f.text.trim() &&
+      f.end > this.through &&
+      (!request || (f.start <= request.offset && f.end >= request.offset - 2000))
+    )
   }
   context() {
     this.trim()
@@ -194,11 +209,13 @@ export class Voice {
         .sort((a, b) => a.start - b.start)
       let first = parts.length - 1
       while (first > 0 && parts[first].start - parts[first - 1].end < 1800) first--
-      const text = parts
-        .slice(first)
+      const span = parts.slice(first)
+      const text = span
         .map((f) => f.text)
         .join("")
         .trim()
+      // Spoken stop is independent of delegation, including during the
+      // transcript grace period for an unrelated visual change.
       if (
         /^(?:stop(?: speaking| talking)?|be quiet|deja de hablar|silencio|stop met praten)[.!?]*$/iu.test(
           text,
@@ -213,16 +230,16 @@ export class Voice {
         this.callbacks.quiet()
         return
       }
-      if (!text && Date.now() - pending.at < 2000) {
-        this.schedule()
-        return
-      }
-      this.collecting = undefined
-      // An unchanged span covered by a second delegation has no new work.
-      if (!text && this.through >= 0) {
+      // Late transcript delivery is normal. Require the utterance to overlap
+      // the request window, so a silent view change cannot use an old turn
+      // or claim a question the caller only started afterwards.
+      if (!span.some((f) => this.relevant(f))) {
+        if (Date.now() - pending.at < 2000) return this.schedule()
+        this.collecting = undefined
         this.callbacks.quiet()
         return
       }
+      this.collecting = undefined
       this.through = Math.max(pending.offset, parts.at(-1)?.end ?? 0)
       this.callbacks.request(text, pending.id)
     }, 300)

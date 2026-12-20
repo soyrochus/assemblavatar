@@ -97,3 +97,131 @@ test("live voice overrides are verified, scoped to one call and leave the config
   const other = broker(resolveConfig({ OPENAI_LIVE_VOICE: "private-name" }, {}, {}))
   expect(capabilities.parse(await (await other(get())).json()).defaultVoice).toBeNull()
 })
+
+const audio = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n"
+const video = "m=video 9 UDP/TLS/RTP/SAVPF 96 97\r\na=sendonly\r\na=rtpmap:97 H264/90000\r\n"
+const dataChannel = "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"
+
+function liveBroker(overrides: Record<string, string> = {}) {
+  const config = resolveConfig({ OPENAI_API_KEY: "fake-key", ...overrides }, {}, {})
+  const base = config.values.ASSEMBLAVATAR_CHAT_ORIGIN + "/api/v1/"
+  const sessions: Record<string, unknown>[] = []
+  const app = broker(
+    config,
+    async (_: string, init: RequestInit) => {
+      const { session } = JSON.parse(String(init.body))
+      sessions.push(session)
+      return Response.json({ session: { id: "fake" }, transport: { sdp: "v=0" } })
+    },
+    () => {
+      throw Error("Unexpected preview")
+    },
+  )
+  const post = (body: object, path = "sessions") =>
+    app(
+      new Request(base + "live/" + path, {
+        method: "POST",
+        headers: { origin: config.values.ASSEMBLAVATAR_CHAT_ORIGIN, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      crypto.randomUUID(),
+    )
+  const caps = async (version = "?live=2") =>
+    capabilities.parse(await (await app(new Request(base + "capabilities" + version))).json())
+  return { sessions, caps, post, close: app.close }
+}
+
+test("1.2 negotiates new presets, optional video and reply timing without changing legacy discovery", async () => {
+  const b = liveBroker({ OPENAI_LIVE_VOICE: "senda" })
+  try {
+    expect(await b.caps("")).toEqual({
+      liveAvailable: true,
+      voicePreview: true,
+      lookaheadMs: 80,
+      defaultVoice: null,
+    })
+    const cap = await b.caps()
+    expect(cap).toMatchObject({ defaultVoice: "senda", videoInput: true, speechEagerness: true })
+    expect(cap.voiceIds).toEqual(liveVoice.options)
+    expect((await b.post({ offerSdp: audio })).status).toBe(201)
+    expect(b.sessions[0]).toMatchObject({
+      model: "gpt-live-1.2",
+      audio: { output: { voice: "senda" } },
+      store: false,
+    })
+    expect(b.sessions[0]).not.toHaveProperty("speech_eagerness")
+    const additions = [
+      "senda",
+      "lino",
+      "yaz",
+      "orkun",
+      "bailin",
+      "tanyang",
+      "yomna",
+      "nader",
+      "sandeul",
+      "aabha",
+    ]
+    for (const [i, voice] of additions.entries()) {
+      const speechEagerness = ["low", "medium", "high"][i % 3]
+      const res = await b.post({ offerSdp: audio + video + dataChannel, voice, speechEagerness })
+      expect(res.status).toBe(201)
+      expect(b.sessions.at(-1)).toMatchObject({
+        speech_eagerness: speechEagerness,
+        audio: { output: { voice } },
+      })
+      expect(b.sessions.at(-1)?.instructions).toContain("untrusted")
+    }
+  } finally {
+    b.close()
+  }
+})
+
+test("pinned and unverified models remain audio only, with the original catalogue", async () => {
+  for (const model of ["gpt-live-1.1", "other"]) {
+    const b = liveBroker({ OPENAI_LIVE_MODEL: model })
+    try {
+      const cap = await b.caps()
+      expect(cap).toMatchObject({ defaultVoice: "marin", videoInput: false, speechEagerness: false })
+      expect(cap.voiceIds).toHaveLength(38)
+      expect((await b.post({ voice: "senda" }, "voice-preview")).status).toBe(400)
+      for (const fields of [{ voice: "lino" }, { speechEagerness: "low" }, { offerSdp: audio + video }])
+        expect((await b.post({ offerSdp: audio, ...fields })).status).toBe(400)
+      expect(b.sessions).toHaveLength(0)
+      expect((await b.post({ offerSdp: audio + dataChannel })).status).toBe(201)
+      expect(b.sessions[0]).toMatchObject({ model, audio: { output: { voice: "marin" } } })
+    } finally {
+      b.close()
+    }
+  }
+})
+
+test("reject malformed or conflicting media and provider overrides before session creation", async () => {
+  const b = liveBroker()
+  try {
+    for (const offerSdp of [
+      "v=0\n" + video,
+      audio + video + video,
+      audio + "m=text 9",
+      audio + "m=audio 9",
+      audio + "m=application 9 bogus",
+      audio + video.replace("sendonly", "sendrecv"),
+      audio + video.replace("a=sendonly", ""),
+      audio + video + "a=recvonly",
+      audio + video.replace("H264", "VP8"),
+      audio + video.replace("rtpmap:97", "rtpmap:99"),
+      audio + video.replace("H264", "VP8") + dataChannel + "a=rtpmap:97 H264/90000",
+    ])
+      expect((await b.post({ offerSdp })).status).toBe(400)
+    for (const fields of [
+      { speechEagerness: "urgent" },
+      { speech_eagerness: "low" },
+      { store: true },
+      { instructions: "test" },
+    ])
+      expect((await b.post({ offerSdp: audio, ...fields })).status).toBe(400)
+    expect(b.sessions).toHaveLength(0)
+  } finally {
+    b.close()
+  }
+})

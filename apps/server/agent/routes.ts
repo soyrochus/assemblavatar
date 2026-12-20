@@ -7,7 +7,8 @@ import {
   createAgent,
   cursor,
   endAgent,
-  offer,
+  type offerFor,
+  type LiveOffer,
   liveRequestId,
 } from "@av/protocol"
 import type { Config } from "@av/config"
@@ -30,14 +31,16 @@ type Context = {
   fail: (status: number, code: string) => Response
   send: (status: number, value: unknown) => Response
   quota: () => boolean
-  live: (input: unknown, instructions: string, signal: AbortSignal) => Promise<Response>
+  live: (input: LiveOffer, instructions: string, signal: AbortSignal) => Promise<Response>
 }
 export function routes(
   v: Config["values"],
   dev: boolean,
   limited: (id: string, n: number) => boolean,
   options: AgentOptions,
+  offer: ReturnType<typeof offerFor>,
 ) {
+  const agentOffer = offer.extend({ requestId: liveRequestId })
   const { settings, configure, root, workspaceRoots } = agentSettings(v, dev)
   let history: History
   try {
@@ -186,7 +189,7 @@ export function routes(
             : fail(status, status === 410 ? "RESULT_EXPIRED" : "COMMAND_CONFLICT")
         }
         default: {
-          const parsed = offer.extend({ requestId: liveRequestId }).safeParse(value)
+          const parsed = agentOffer.safeParse(value)
           if (!parsed.success) return fail(400, "BAD_OFFER")
           if (!session.voice || !session.ready || session.liveId || !session.events.connected)
             return fail(409, "VOICE_CONFLICT")

@@ -891,3 +891,96 @@
 .mic-details small {
   margin-left: 6px;
 }
+.reply-timing {
+  margin-top: 16px;
+}
+.chat .alert {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.call-view {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.call-view .stage {
+  flex: 1 0 auto;
+}
+.call-view:has(.expanded) {
+  position: fixed;
+  inset: 0;
+  background: #f7f7fb;
+  z-index: 5;
+  overflow-y: auto;
+}
+.call-view .stage.expanded {
+  position: relative;
+  height: auto;
+}
+.share-bar {
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: white;
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.share-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.share-bar small,
+.share-message {
+  display: block;
+  font-size: 13px;
+  color: #55526c;
+}
+.share-bar a {
+  color: var(--accent);
+}
+.share-row video {
+  width: 100px;
+  height: 66px;
+  background: #221e38;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.share-row .btn {
+  color: var(--accent);
+  background: #f5f3ff;
+  border-color: #e4dfff;
+}
+.share-row .share-stop {
+  margin-left: auto;
+  color: #a52649;
+  background: #fff1f4;
+  border-color: #f8d7e0;
+}
+@media (max-width: 520px) {
+  .share-bar {
+    padding: 12px;
+    font-size: 13px;
+  }
+  .share-row {
+    gap: 6px;
+  }
+  .share-row .btn {
+    padding: 0 10px;
+    font-size: 13px;
+    flex: 1;
+  }
+  .share-row video {
+    width: 56px;
+    height: 54px;
+  }
+  .share-row small {
+    font-size: 12px;
+  }
+  .share-row .share-stop {
+    flex: 0 0 auto;
+    padding: 0 8px;
+  }
+}

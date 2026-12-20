@@ -6,8 +6,8 @@ import { liveVoice, maxPreviewBytes, previewRate, voiceInfo } from "../../packag
 
 test("the documented voice presentations are distinct from unspecified presets", () => {
   const voices = liveVoice.options.map(voiceInfo)
-  expect(voices.filter((v) => v.presentation === "Feminine")).toHaveLength(15)
-  expect(voices.filter((v) => v.presentation === "Masculine")).toHaveLength(13)
+  expect(voices.filter((v) => v.presentation === "Feminine")).toHaveLength(21)
+  expect(voices.filter((v) => v.presentation === "Masculine")).toHaveLength(17)
   expect(voices.filter((v) => !v.presentation)).toHaveLength(10)
   expect(voiceInfo("marin").label).toBe("Marin")
   expect(voiceInfo("vesper").label).toBe("Vesper · British · Masculine")
@@ -63,7 +63,7 @@ test("a preview accepts only a preset, sends silence, trims the greeting and clo
       headers: { origin: from, "Content-Type": "application/json" },
       body: JSON.stringify(value),
     })
-  const data = { voice: "compas" }
+  const data = { voice: "senda" }
   expect((await handle(request(data, "https://wrong.test"))).status).toBe(403)
   expect((await handle(request({ ...data, text: "override" }))).status).toBe(400)
   expect((await handle(request({ voice: "unknown" }))).status).toBe(400)
@@ -79,7 +79,8 @@ test("a preview accepts only a preset, sends silence, trims the greeting and clo
   expect(connections).toBe(1)
   const [start, silence, close] = fake.sent.map((s) => JSON.parse(s))
   expect(start.type).toBe("session.start")
-  expect(start.session.audio.output.voice).toBe("compas")
+  expect(start.session.model).toBe("gpt-live-1.2")
+  expect(start.session.audio.output.voice).toBe("senda")
   expect(start.session.input[0].content[0].text).toContain("Spanish")
   expect(start.session.store).toBe(false)
   expect(silence.type).toBe("session.input_audio.append")

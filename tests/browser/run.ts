@@ -1,6 +1,7 @@
 import { agentTest } from "./agent"
 import { testPortrait } from "./portrait"
 import { voiceTest } from "./peer"
+import { visualTest } from "./sharing"
 import { chromium, type Page } from "playwright"
 import { strict as assert } from "node:assert"
 import { join } from "node:path"
@@ -58,6 +59,10 @@ function observe(p: Page) {
   p.setDefaultTimeout(15000)
 }
 try {
+  const visual = await browser.newPage({ viewport: { width: 360, height: 800 } })
+  observe(visual)
+  await visualTest(visual, chat.url.toString())
+  await visual.close()
   const s = await browser.newPage({ viewport: { width: 1360, height: 840 } })
   observe(s)
   const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click()

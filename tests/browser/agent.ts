@@ -5,18 +5,30 @@ import { Failure } from "../../apps/server/agent/harness"
 import { openDirectory } from "../../apps/server/agent/directory"
 import { broker } from "../../apps/server/broker"
 import { resolveConfig } from "../../packages/config"
-import { answerPeer, setupPeer } from "./peer"
+import { answerPeer } from "./peer"
+import { syntheticCapture } from "./sharing"
 
 export async function agentTest(page: Page) {
   await page.unrouteAll({ behavior: "wait" })
   let handle: ReturnType<typeof broker>
+  let disconnect: () => void
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch(req, s) {
+    async fetch(req, s) {
       const path = new URL(req.url).pathname
       if (path.startsWith("/api/")) {
         s.timeout(req, 0)
+        if (path.endsWith("/events")) {
+          const events = await handle(req)
+          if (!events.ok) return events
+          const stream = new TransformStream<Uint8Array, Uint8Array>({
+            start(controller) {
+              disconnect = () => controller.terminate()
+            },
+          })
+          return new Response(events.body!.pipeThrough(stream), { headers: events.headers })
+        }
         return handle(req)
       }
       return new Response(Bun.file("apps/chat/dist" + (path === "/" ? "/index.html" : path)))
@@ -78,6 +90,8 @@ export async function agentTest(page: Page) {
     ),
     async (_: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body))
+      assert.equal(body.session.model, "gpt-live-1.2")
+      assert.equal(body.session.speech_eagerness, "high")
       instructions = body.session.instructions
       const sdp = await answerPeer(page, body.transport.sdp)
       return Response.json({ session: { id: "local_voice" }, transport: { sdp } })
@@ -147,7 +161,7 @@ export async function agentTest(page: Page) {
   }
   try {
     await page.goto(server.url.href)
-    await setupPeer(page)
+    await syntheticCapture(page)
     await click("Live call")
     await agent.locator("option").last().waitFor({ state: "attached" })
     assert.deepEqual(await agent.locator("option").allTextContents(), ["No agent", "Agent"])
@@ -212,6 +226,8 @@ export async function agentTest(page: Page) {
       assert.equal(await page.getByRole("button", { name: "Browse server" }).count(), 0)
     }
     assert.equal(setups.length, 1)
+    await page.locator(".voice-details summary").click()
+    await page.getByLabel("Reply timing").selectOption("high")
     const creation = page.waitForRequest("**/agent/sessions")
     await click("Start call")
     const request = await creation
@@ -223,8 +239,25 @@ export async function agentTest(page: Page) {
     assert.deepEqual(setups[1], { prompt: "Use a friendly tone.", web: true, path: folder })
     assert.ok(instructions.includes("Use a friendly tone."))
     assert.ok(!instructions.includes("Team context"))
+    assert.equal(await page.getByRole("button", { name: "Share camera" }).count(), 0)
     socket.onopen()
     await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].enabled)
+    const video = await page.evaluate(() =>
+      RTCRtpSender.getCapabilities("video")?.codecs.some((c) => c.mimeType === "video/H264"),
+    )
+    if (video) {
+      assert(instructions.includes("untrusted"))
+      await click("Share camera")
+      await page.waitForFunction(async () => (await window.capture.frames()) >= 2)
+      disconnect!()
+      await page.waitForFunction(() => window.capture.tracks[0].readyState === "ended")
+      await page.getByRole("button", { name: "Share screen" }).waitFor()
+      assert.equal(await page.locator(".share-bar video").count(), 0)
+      await click("Unmute")
+      await page.waitForFunction(() => window.testPeer.stream.getAudioTracks()[0].enabled)
+      await click("Share screen")
+      await page.getByText("Sharing screen", { exact: true }).waitFor()
+    }
     await click("Mute")
     await click("Unmute")
     await writeFile(root + "/Documents/brief.txt", "Updated after connecting")
@@ -237,6 +270,11 @@ export async function agentTest(page: Page) {
     await page.route("**/history", (route) => route.fulfill({ status: 503, body: "" }), { times: 1 })
     await click("Console (1)")
     await click("Retry")
+    if (video) {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
+      await click("Stop sharing")
+      await page.waitForFunction(() => window.capture.tracks.every((t) => t.readyState === "ended"))
+    }
     await page.getByRole("heading", { name: "Agent result" }).waitFor()
     await click("Sources (1)")
     await page.locator(".evidence a").waitFor()

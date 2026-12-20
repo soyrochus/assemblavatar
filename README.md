@@ -24,7 +24,7 @@ Both screenshots show [Iwan van der Kleijn’s avatar](avatars/soyrochus.avatar)
 
 - **[Studio](apps/studio)** lets you create an avatar from a single front-facing photo. You can add more views or refine the portrait with OpenAI. Tune expressions, preview speech and export a portable `.avatar` file.
 - **[The runtime](packages/runtime)** combines lip and jaw movement with expressions, blinks and subtle head movements. Both Studio and Chat use the same runtime and [Three.js renderer](packages/renderer) to animate the avatar locally.
-- **[Chat](apps/chat)** shows how to use the library in a conversation. [Choose a Chat mode](#choose-a-chat-mode) to try the offline demo, talk directly to GPT-Live or [ask an agent](#ask-an-agent) by voice or text. The agent can consult a project, search the web and show detailed answers with sources while the avatar speaks briefly.
+- **[Chat](apps/chat)** shows how to use the library in a conversation. [Choose a Chat mode](#choose-a-chat-mode) to try the offline demo, talk directly to GPT-Live or [ask an agent](#ask-an-agent) by voice or text. During a call you can [share a camera or screen](#share-a-camera-or-screen). The agent can consult a project, search the web and show detailed answers with sources while the avatar speaks briefly.
 
 To build your own interface, see how [Chat loads an avatar](apps/chat/main.tsx) and [connects a live audio track](apps/chat/live.ts) to the [audio player](packages/audio). If your model returns text, use text-to-speech to generate the audio first.
 
@@ -86,6 +86,18 @@ While the avatar speaks, Chat can briefly lower the volume to check for speech. 
 
 Open **Settings → Microphone diagnostics** during a call to check input level, background level, speech confidence and recent local decisions. The last 20 decisions stay in memory until the call ends. The detector saves no audio. Nearby voices can still interrupt the avatar. Use **Mute** while listening in a crowded room.
 
+### Share a camera or screen
+
+GPT-Live-1.2 calls start with microphone audio only. Once the call connects, choose **Share camera** or **Share screen** below the avatar. Approve access in the browser. Try showing a handwritten sentence and asking for a hint, then correcting it while the avatar watches.
+
+The preview shows the view sent to OpenAI. **Mute** affects the microphone only. Chat never requests system audio. Choose **Stop sharing** before switching sources or to continue by voice. Ending the call or losing the agent connection releases the shared view. Reconnecting never restarts sharing.
+
+**Privacy and cost.** Share only what you intend to show, including any visible faces, notifications or other windows. Video goes directly to OpenAI over WebRTC. Chat saves no frames. Descriptions can appear in transcripts and [saved agent conversations](#conversation-history). Stopping prevents new frames. Earlier views can remain in the conversation until you end the call. [Live pricing](https://developers.openai.com/api/docs/models/gpt-live-1.2) is higher while sharing video. Agent and tool usage is billed separately.
+
+In an agent call, Live can discuss the view. The workspace agent receives text and has no video feed. Say or type the exact error or filename when you want the agent to investigate. Text on screen cannot authorise a search or expand the agent’s permissions. Zoom in on small text and check important details yourself. Live may miss quick changes.
+
+See the [offline sharing tests and performance limits](specs/decisions/0005-visual-conversation.md) for what has been verified.
+
 ### Choose the live voice
 
 Open **Live call** or **Settings** in Chat and use **Live call voice**. **Default** follows the broker's `OPENAI_LIVE_VOICE` setting, which falls back to `marin`. Selecting a named preset saves its ID in this browser when storage is available. Choose **Default** to clear that preference. Other users, avatar files, the configured model and the prerecorded demo are unaffected.
@@ -95,6 +107,8 @@ The dropdown includes **Feminine** and **Masculine** where [OpenAI documents a p
 **New previews use GPT-Live credits.** The broker opens a brief [GPT-Live WebSocket session](https://developers.openai.com/api/reference/resources/live/primary-websocket) and requests a greeting using generated silence. The microphone stays closed. Each successful sample stays in memory in the current tab until reload or closure, so you can switch voices and replay it without another charge. Cancelling stops the preview, but a submitted request may already have incurred charges.
 
 During a call, **Voice for next call** lets you choose a new voice while keeping the current conversation going. End the call and start another when you are ready. [GPT-Live sets the voice at session creation](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Changing the selection alone never starts a call.
+
+With GPT-Live-1.2, try Senda or Lino for Spanish from Spain. **Reply timing** controls how soon the avatar responds during pauses. Choose **Patient** for more thinking time, **Balanced** for the default or **Quick** for shorter exchanges. The choice lasts until you reload or close the tab. Changes during a call apply to the next call. Speaking speed and microphone sensitivity stay the same.
 
 ### Ask an agent
 
@@ -155,7 +169,7 @@ The browser requests one level of names at a time and sends a directory referenc
 
 Choose a directory whose contents you have permission to share. The tools read UTF-8 text up to 4 MiB per file. They skip hidden paths, links, common credential files, `localfixture`, dependency trees and common build outputs. These filters cannot identify every secret. For the precise limits see the [workspace specification](specs/002-spec-incorporate-agent-sdk.md#server-workspaces).
 
-**Privacy and access.** OpenAI receives your prompt, requests, relevant conversation and tool results, which may include relative filenames and excerpts. In a call the broker also receives transcripts and reflected audio from Live. It discards the audio. Avatar files and photos stay on your device. End the session for fresh provider context or to change settings. Choices stay in tab memory until you select **No agent** or reload. Ending a session cannot recall data already sent or copied. Provider policies and charges apply.
+**Privacy and access.** OpenAI receives your prompt, requests, relevant conversation and tool results, which may include relative filenames and excerpts. In a call the broker also receives transcripts and reflected audio from Live. It discards the audio. Chat renders your avatar locally. Sharing a screen can reveal the avatar and any visible photos. End the session for fresh provider context or to change settings. Choices stay in tab memory until you select **No agent** or reload. Ending a session cannot recall data already sent or copied. Provider policies and charges apply.
 
 #### Configure the harness
 
@@ -208,11 +222,13 @@ Desktop Studio uses `gpt-image-2.5-sunburst` by default when a key is available.
 
 ```toml
 OPENAI_API_KEY = "replace-locally"
-OPENAI_LIVE_MODEL = "gpt-live-1.1"
+OPENAI_LIVE_MODEL = "gpt-live-1.2"
 OPENAI_LIVE_VOICE = "marin"
 ASSEMBLAVATAR_PORT = 8787
 ASSEMBLAVATAR_LOOKAHEAD_MS = 80
 ```
+
+Chat defaults to `gpt-live-1.2` for direct calls, agent calls and voice previews. An explicit `OPENAI_LIVE_MODEL` takes precedence. Set it to `gpt-live-1.1` and restart the broker for the previous audio-only setup. Other model IDs and older brokers also use the original voice list without video or reply timing. If a saved voice is unavailable, Chat uses the server default and keeps your preference for compatible calls.
 
 For the broker, the development origin defaults to `http://localhost:5173`. For hosting, serve `apps/chat/dist` on HTTPS, configure the exact `ASSEMBLAVATAR_CHAT_ORIGIN` and proxy the same-origin `/api/v1/` routes to the loopback broker. Use an authenticating reverse proxy that strips any client-supplied `X-Verified-Subject` and injects a verified identity. Preserve Origin and Fetch Metadata, enforce CSRF protection and per-client quotas, disable request body logging and set provider spend controls. Do not expose a development server or rely on the internal rate limiter for a public multi-instance deployment. No hosted deployment is included.
 
@@ -240,6 +256,7 @@ Use `bun x playwright install chromium` if needed or point `CHROMIUM_PATH` to a 
 ### Troubleshooting
 
 - For disabled live calls check the broker's startup message and the public `/api/v1/capabilities` response. Check the launch directory with `pwd`, check the configured origin against the address bar and restart the broker after rotating a key. Avoid sending shell variables or configuration files in a bug report.
+- Missing sharing controls? Check `videoInput` in `/api/v1/capabilities?live=2`, browser capture support and WebRTC H.264 availability. An audio-only connection can still work. If setup with video fails, **Retry with audio only** starts a new call on request. The first attempt may already have incurred charges. See the [visual conversation specification](specs/005-specs-gpt-live-1.2-and-visual-conversation.md) for the separate opt-in live trial.
 - For a missing 3D view check WebGL 2 support, graphics acceleration and the system WebKitGTK version, then choose **Retry**. For voice, use HTTPS or localhost and check the browser's audio and microphone permissions.
 - To import a raw GLB, use indexed triangles, embedded material data and named morph targets for `jawOpen`, `lipClose`, `lipRound`, `lipSpread`, `smile`, `blinkL` and `blinkR`. The [GLB reader](packages/avatar-format/glb.ts) lists the supported subset. No additional face model installation is needed.
 

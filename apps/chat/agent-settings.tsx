@@ -291,7 +291,8 @@ export function Disclosure({ ask }: { ask: () => void }) {
     <div className="disclosure">
       <p>
         OpenAI receives your prompt, questions and tool results. Calls share audio and transcripts with
-        the broker. Charges apply.
+        the broker. Optional video goes directly to OpenAI. Spoken descriptions may appear in saved
+        history. Agent and tool charges are separate from call charges.
       </p>
       <button className="btn" onClick={ask}>
         Ask agent

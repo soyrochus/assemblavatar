@@ -16,12 +16,17 @@ export const voiceGroups = {
     ["shimmer", "Shimmer"],
     ["verse", "Verse"],
   ],
+  Arabic: [
+    ["yomna", "Yomna · Egyptian", "Feminine", "1.2"],
+    ["nader", "Nader · Egyptian", "Masculine", "1.2"],
+  ],
   English: [
     ["pearl", "Pearl · Australian", "Feminine"],
     ["quartz", "Quartz · Australian", "Feminine"],
     ["ripple", "Ripple · Australian", "Masculine"],
     ["halo", "Halo · British", "Feminine"],
     ["vesper", "Vesper · British", "Masculine"],
+    ["aabha", "Aabha · Indian", "Feminine", "1.2"],
     ["willow", "Willow · Irish", "Feminine"],
     ["stone", "Stone · Irish", "Masculine"],
     ["gleam", "Gleam · North American", "Feminine"],
@@ -44,7 +49,14 @@ export const voiceGroups = {
     ["harema", "Harema", "Feminine"],
     ["shida", "Shida", "Masculine"],
   ],
-  Korean: [["noeul", "Noeul", "Feminine"]],
+  Korean: [
+    ["noeul", "Noeul", "Feminine"],
+    ["sandeul", "Sandeul", "Feminine", "1.2"],
+  ],
+  "Mandarin Chinese": [
+    ["bailin", "Bailin", "Feminine", "1.2"],
+    ["tanyang", "Tanyang", "Masculine", "1.2"],
+  ],
   Portuguese: [
     ["bossa", "Bossa · Brazilian", "Feminine"],
     ["tempo", "Tempo · Brazilian", "Masculine"],
@@ -55,12 +67,19 @@ export const voiceGroups = {
     ["hornero", "Hornero · Argentine", "Masculine"],
     ["destello", "Destello · Mexican", "Masculine"],
     ["luciernaga", "Luciérnaga · Mexican", "Feminine"],
+    ["senda", "Senda · Spain", "Feminine", "1.2"],
+    ["lino", "Lino · Spain", "Masculine", "1.2"],
+  ],
+  Turkish: [
+    ["yaz", "Yaz", "Feminine", "1.2"],
+    ["orkun", "Orkun", "Masculine", "1.2"],
   ],
 } as const
 
 const presets = Object.entries(voiceGroups).flatMap(([group, voices]) =>
-  voices.map(([id, label, presentation]) => ({
+  voices.map(([id, label, presentation, since]) => ({
     id,
+    since,
     name: label.split(" · ")[0],
     label: presentation ? label + " · " + presentation : label,
     presentation,
@@ -68,6 +87,7 @@ const presets = Object.entries(voiceGroups).flatMap(([group, voices]) =>
   })),
 )
 export const liveVoice = z.enum(presets.map(({ id }) => id))
+export const legacyVoiceIds = presets.filter((v) => !v.since).map((v) => v.id)
 export type LiveVoice = z.infer<typeof liveVoice>
 export function voiceInfo(id: LiveVoice) {
   return presets.find((voice) => voice.id === id)!

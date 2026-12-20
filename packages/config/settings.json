@@ -17,7 +17,7 @@
   "ASSEMBLAVATAR_WORKSPACE_ROOT": { "type": "workspaceRoot", "default": ".", "host": "server" },
   "ASSEMBLAVATAR_AGENT_PROFILES": { "type": "catalogue", "default": "builtin", "host": "server" },
   "ASSEMBLAVATAR_DEFAULT_AGENT": { "type": "profile", "default": "", "host": "server" },
-  "OPENAI_LIVE_MODEL": { "type": "id", "default": "gpt-live-1.1", "host": "server" },
+  "OPENAI_LIVE_MODEL": { "type": "id", "default": "gpt-live-1.2", "host": "server" },
   "OPENAI_LIVE_VOICE": { "type": "id", "default": "marin", "host": "server" },
   "OPENAI_IMAGE_MODEL": { "type": "optionalId", "default": "gpt-image-2.5-sunburst", "host": "studio" },
   "ASSEMBLAVATAR_PORT": { "type": "int", "min": 1, "max": 65535, "default": 8787, "host": "server" },

@@ -7,7 +7,7 @@ import {
   packetDecoder,
   type Approval,
   type Command,
-  type LiveVoice,
+  type LiveOffer,
   type SessionMode,
   type TaskKey,
   type Update,
@@ -411,8 +411,8 @@ export class AgentClient {
         generation: ++this.generation,
       })
   }
-  offer(offerSdp: string, voice?: LiveVoice) {
-    return this.send("live", { offerSdp, voice, requestId: uuid() })
+  offer(input: LiveOffer) {
+    return this.send("live", { ...input, requestId: uuid() })
   }
   private release() {
     void post(

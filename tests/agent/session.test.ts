@@ -89,6 +89,16 @@ function fixture() {
     await until("session.ready")
     if (mode === "live") {
       const offer = { requestId: uuid(), voice: "echo", offerSdp: "v=0\nm=audio 1" }
+      expect((await request("live", { ...offer, speechEagerness: "unknown" })).status).toBe(400)
+      expect(
+        (
+          await request("live", {
+            ...offer,
+            offerSdp:
+              offer.offerSdp + "\nm=video 9 UDP/TLS/RTP/SAVPF 96\na=recvonly\na=rtpmap:96 H264/90000",
+          })
+        ).status,
+      ).toBe(400)
       expect((await request("live", offer)).status).toBe(201)
       expect((await request("live", offer)).status).toBe(409)
       socket.onopen()
@@ -330,6 +340,73 @@ test("only trusted local clients can browse a server root, one directory at a ti
   } finally {
     handle.close()
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("visual changes alone cannot start work, reuse an old turn or hold a pending delivery", async () => {
+  const f = fixture()
+  try {
+    const s = await f.start("live")
+    const delegate = (id: string, offset_ms: number) =>
+      f.event({
+        type: "session.delegation.created",
+        offset_ms,
+        delegation: { id, target: "client" },
+      })
+    const history = async () => (await s.request("history", {})).json()
+    f.event({ type: "error", error: { client_event_id: "view_rejected" } })
+    f.event({
+      type: "session.thinking.appended",
+      client_event_id: "view_1",
+      content: "screen-title-canary",
+    })
+    delegate("view", 100)
+    await Bun.sleep(2300)
+    expect(await history()).toMatchObject({ last: 0, entries: [] })
+    expect(f.jobs).toHaveLength(0)
+    f.event({ type: "session.input_transcript.delta", start_ms: 200, end_ms: 500, delta: "Hello" })
+    delegate("old", 4500)
+    await Bun.sleep(2300)
+    expect(f.jobs).toHaveLength(0)
+    delegate("actual", 5300)
+    await Bun.sleep(400)
+    f.event({
+      type: "session.input_transcript.delta",
+      start_ms: 4700,
+      end_ms: 5200,
+      delta: "Check the workspace",
+    })
+    const receipt = await s.receipt()
+    delegate("actual", 5300)
+    delegate("another-view", 5800)
+    await s.command(receipt)
+    expect(f.sent).toHaveLength(1)
+    expect(JSON.parse(f.sent[0]).delegation_id).toBe("actual")
+    expect(f.jobs.map((j) => j.text)).toEqual(["Check the workspace"])
+    expect(JSON.stringify([await history(), f.jobs])).not.toContain("screen-title-canary")
+  } finally {
+    f.close()
+  }
+}, 10000)
+
+test("a spoken stop still suppresses a pending answer during a visual delegation", async () => {
+  const f = fixture()
+  try {
+    const s = await f.start("live")
+    await s.command({ type: "turn.submit", text: "Check the workspace" })
+    const receipt = await s.receipt()
+    f.event({
+      type: "session.delegation.created",
+      delegation: { id: "view", target: "client" },
+      offset_ms: 500,
+    })
+    f.event({ type: "session.input_transcript.delta", start_ms: 700, end_ms: 950, delta: "Stop" })
+    await s.until("speech.skipped")
+    await s.command(receipt)
+    expect(f.sent).toHaveLength(0)
+    expect(f.jobs).toHaveLength(1)
+  } finally {
+    f.close()
   }
 })
 

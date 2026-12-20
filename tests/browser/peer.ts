@@ -10,6 +10,8 @@ declare global {
       mic: GainNode
       pc: RTCPeerConnection
       data?: RTCDataChannel
+      updates: { event_id: string; delegation_id: null; content: string }[]
+      rejectUpdate?: boolean
     }
   }
 }
@@ -17,7 +19,7 @@ export async function voiceTest(page: Page) {
   // Both ends are synthesized locally. No system microphone or provider is involved.
   const voices: (string | undefined)[] = []
   const previews: string[] = []
-  await page.route("**/api/v1/capabilities", (route) =>
+  await page.route("**/api/v1/capabilities?live=2", (route) =>
     route.fulfill({
       json: { lookaheadMs: 80, liveAvailable: true, defaultVoice: "echo", voicePreview: true },
     }),
@@ -227,19 +229,28 @@ export async function voiceTest(page: Page) {
     "Voice selection, persistence, reset, WebRTC retry, interruption, stale captions, mute and device loss passed",
   )
 }
-export function answerPeer(page: Page, offerSdp: string) {
-  return page.evaluate(async (sdp) => {
-    const pc = window.testPeer.pc
-    await pc.setRemoteDescription({ type: "offer", sdp })
-    await pc.setLocalDescription(await pc.createAnswer())
-    if (pc.iceGatheringState !== "complete")
-      await new Promise<void>((r) => {
-        pc.onicegatheringstatechange = () => {
-          if (pc.iceGatheringState === "complete") r()
-        }
-      })
-    return pc.localDescription?.sdp
-  }, offerSdp)
+export function answerPeer(page: Page, offerSdp: string, declineVideo = false) {
+  return page.evaluate(
+    async ({ sdp, declineVideo }) => {
+      const pc = window.testPeer.pc
+      await pc.setRemoteDescription({ type: "offer", sdp })
+      const video = pc.getTransceivers().find((t) => t.receiver.track.kind === "video")
+      if (video && declineVideo) video.direction = "inactive"
+      else if (video) {
+        const codecs = RTCRtpReceiver.getCapabilities("video")!.codecs
+        video.setCodecPreferences(codecs.filter((c) => c.mimeType === "video/H264"))
+      }
+      await pc.setLocalDescription(await pc.createAnswer())
+      if (pc.iceGatheringState !== "complete")
+        await new Promise<void>((r) => {
+          pc.onicegatheringstatechange = () => {
+            if (pc.iceGatheringState === "complete") r()
+          }
+        })
+      return pc.localDescription?.sdp
+    },
+    { sdp: offerSdp, declineVideo },
+  )
 }
 export async function setupPeer(page: Page) {
   await page.evaluate(() => {
@@ -262,6 +273,7 @@ export async function setupPeer(page: Page) {
       const pc = new RTCPeerConnection()
       pc.addTrack(reply.stream.getAudioTracks()[0], reply.stream)
       window.testPeer = {
+        updates: [],
         pc,
         destination: local.destination,
         mic: local.gain,
@@ -278,7 +290,13 @@ export async function setupPeer(page: Page) {
         channel.onmessage = ({ data }) => {
           const msg = JSON.parse(data)
           if (msg.type === "session.close") send("session.closed")
-          else send(msg.type + "d", msg.event_id)
+          else if (msg.type === "session.thinking.append") {
+            window.testPeer.updates.push(msg)
+            if (window.testPeer.rejectUpdate)
+              channel.send(JSON.stringify({ type: "error", error: { client_event_id: msg.event_id } }))
+            else send("session.thinking.appended", msg.event_id)
+            window.testPeer.rejectUpdate = false
+          } else send(msg.type + "d", msg.event_id)
         }
         channel.onclose = () => {
           pc.close()

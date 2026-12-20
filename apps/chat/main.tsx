@@ -26,8 +26,16 @@ import {
 import { decode, MAX_ARCHIVE, type Avatar } from "@av/avatar-format"
 import { type Viewer, Stage, Header, Modal, Credits, message } from "@av/ui"
 import { Player, clips, type Cue } from "@av/audio"
-import { voiceName, capabilities, type Capabilities, type LiveVoice } from "@av/protocol"
+import {
+  voiceName,
+  capabilities,
+  type Capabilities,
+  type LiveVoice,
+  type SpeechEagerness,
+} from "@av/protocol"
 import { Call, type Caption } from "./live"
+import type { Sharing } from "./sharing"
+import { SharingControls } from "./sharing-controls"
 import { useVoicePreference, VoicePicker } from "./voice"
 import { useVoicePreview } from "./preview"
 import { AgentClient, discover, type View } from "./agent-client"
@@ -41,8 +49,11 @@ function Chat() {
     [error, fail] = useState(""),
     [status, statusOf] = useState("Preview")
   const [cap, configure] = useState<Capabilities>({ lookaheadMs: 80, liveAvailable: false })
-  const voice = useVoicePreference()
+  const voice = useVoicePreference(cap)
   const [currentVoice, setCurrentVoice] = useState<LiveVoice | null>()
+  const [currentTiming, setCurrentTiming] = useState<SpeechEagerness>()
+  const [sharing, setSharing] = useState<Sharing>()
+  const [retryAudio, setRetryAudio] = useState(false)
   const [active, activate] = useState<number | null>(null),
     [live, toggle] = useState(false),
     [muted, mute] = useState(false)
@@ -106,6 +117,9 @@ function Chat() {
   }
   const send = useRef((c: Command) => agent.current?.command(c) ?? Promise.resolve(false)).current
   function end(reason = "") {
+    setRetryAudio(!!reason && !!call.current?.canRetryAudio)
+    setSharing(undefined)
+    setCurrentTiming(undefined)
     agent.current?.end()
     agent.current = null
     display(undefined)
@@ -145,7 +159,7 @@ function Chat() {
     }
   }
   function settings() {
-    fetch("/api/v1/capabilities", { signal: AbortSignal.timeout(2000) })
+    fetch("/api/v1/capabilities?live=2", { signal: AbortSignal.timeout(2000) })
       .then((r) => r.json())
       .then((v) => configure(capabilities.parse(v)))
       .catch(() => configure({ lookaheadMs: 80, liveAvailable: false }))
@@ -178,7 +192,7 @@ function Chat() {
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight })
   }, [history])
-  async function start(index: number) {
+  async function start(index: number, audioOnly = false) {
     const rt = view.current?.runtime()
     if (!rt || !ready || (live && !cap.liveAvailable)) return
     latest.current++
@@ -186,7 +200,11 @@ function Chat() {
     if (index < 0 && selected) prepare("live")
     activate(index)
     const override = cap.defaultVoice === undefined ? undefined : voice.selected
-    if (index < 0) setCurrentVoice(override ?? cap.defaultVoice ?? null)
+    const timing = cap.speechEagerness ? voice.timing : undefined
+    if (index < 0) {
+      setCurrentVoice(override ?? cap.defaultVoice ?? null)
+      setCurrentTiming(timing)
+    }
     statusOf(live ? "Connecting" : "Preparing")
     try {
       const p = new Player(
@@ -229,15 +247,22 @@ function Chat() {
               mute(true)
               fail("Could not resume input. Please try again.")
             },
+            (state) => {
+              if (p === player.current) setSharing(state)
+            },
             agent.current ?? undefined,
           ))
-          await session.start(override)
+          await session.start(
+            override,
+            timing === "medium" ? undefined : timing,
+            !audioOnly && cap.videoInput,
+          )
         } else await p.play(index)
       } catch (e) {
         if (p === player.current)
           end(
             index < 0
-              ? e instanceof DOMException
+              ? e instanceof DOMException && e.name === "NotAllowedError"
                 ? message(e)
                 : "Could not connect. Check the broker, model, voice and microphone."
               : "Unable to play this clip. Check audio worklet support.",
@@ -263,7 +288,14 @@ function Chat() {
     player.current?.setVolume(value)
   }
   const voicePicker = (
-    <VoicePicker cap={cap} current={currentVoice} sample={sample} ready={ready && !playing} {...voice} />
+    <VoicePicker
+      cap={cap}
+      current={currentVoice}
+      currentTiming={currentTiming}
+      sample={sample}
+      ready={ready && !playing}
+      {...voice}
+    />
   )
   const picker = settingsData?.agent ? (
     <AgentPicker
@@ -317,118 +349,128 @@ function Chat() {
         {error && (
           <div role="alert" className="alert">
             {error}
-            <button onClick={() => fail("")}>
+            {retryAudio && live && !playing && (
+              <button className="btn" onClick={() => start(-1, true)}>
+                Retry with audio only
+              </button>
+            )}
+            <button aria-label="Dismiss error" onClick={() => fail("")}>
               <X size={17} />
             </button>
           </div>
         )}
         <div className={"layout" + (conversation ? (open ? " with-console" : " collapsed") : "")}>
-          {avatar ? (
-            <Stage
-              ref={view}
-              avatar={avatar}
-              player={sample.phase === "idle" ? player : sample.player}
-              options={{ expression, fixed, tilt: status === "Listening" ? 0.045 : -0.025 }}
-              onReady={() => mark(true)}
-              lost={() => {
-                mark(false)
-                end("3D view disconnected.")
-              }}
-            >
-              <div className="badge glass" role="status">
-                <i className={playing ? "active" : ""} />
-                {status}
-              </div>
-              <div className="identity">
-                <h1>{avatar.name}</h1>
-                <span>AI avatar</span>
-                <button aria-label="Avatar credits" onClick={() => dialog("About this avatar")}>
-                  <Info size={16} />
-                </button>
-              </div>
-              {cc && caption && <div className="subtitles">{caption.slice(-155)}</div>}
-              <div className="toolbar" hidden={textOnly}>
-                {live ? (
+          <div className="call-view">
+            {avatar ? (
+              <Stage
+                ref={view}
+                avatar={avatar}
+                player={sample.phase === "idle" ? player : sample.player}
+                options={{ expression, fixed, tilt: status === "Listening" ? 0.045 : -0.025 }}
+                onReady={() => mark(true)}
+                lost={() => {
+                  mark(false)
+                  end("3D view disconnected.")
+                }}
+              >
+                <div className="badge glass" role="status">
+                  <i className={playing ? "active" : ""} />
+                  {status}
+                </div>
+                <div className="identity">
+                  <h1>{avatar.name}</h1>
+                  <span>AI avatar</span>
+                  <button aria-label="Avatar credits" onClick={() => dialog("About this avatar")}>
+                    <Info size={16} />
+                  </button>
+                </div>
+                {cc && caption && <div className="subtitles">{caption.slice(-155)}</div>}
+                <div className="toolbar" hidden={textOnly}>
+                  {live ? (
+                    <button
+                      className="round"
+                      disabled={
+                        !playing || status === "Connecting" || (!!conversation && !conversation.online)
+                      }
+                      aria-label={muted ? "Unmute" : "Mute"}
+                      aria-pressed={muted}
+                      onClick={() => {
+                        call.current?.setMute(!muted)
+                        mute(!muted)
+                      }}
+                    >
+                      {muted ? <MicOff /> : <Mic />}
+                    </button>
+                  ) : (
+                    <button
+                      aria-label={volume ? "Silence audio" : "Enable audio"}
+                      className="round"
+                      onClick={() => changeVolume(volume ? 0 : 0.8)}
+                    >
+                      {volume ? <Volume2 /> : <VolumeX />}
+                    </button>
+                  )}
+                  <button
+                    className={"pill " + (playing ? "stop" : "")}
+                    disabled={
+                      !playing &&
+                      (!ready ||
+                        (live && !cap.liveAvailable) ||
+                        (!!conversation && (!conversation.ready || !conversation.online)))
+                    }
+                    onClick={() => (playing ? end() : start(live ? -1 : 0))}
+                  >
+                    {playing ? (
+                      live ? (
+                        <PhoneOff />
+                      ) : (
+                        <Square fill="currentColor" />
+                      )
+                    ) : live ? (
+                      <Phone />
+                    ) : (
+                      <Play fill="currentColor" />
+                    )}
+                    {playing ? (live ? "End call" : "Stop demo") : live ? "Start call" : "Play demo"}
+                  </button>
                   <button
                     className="round"
-                    disabled={
-                      !playing || status === "Connecting" || (!!conversation && !conversation.online)
-                    }
-                    aria-label={muted ? "Unmute" : "Mute"}
-                    aria-pressed={muted}
+                    aria-label="Captions"
+                    aria-pressed={cc}
+                    onClick={() => captions(!cc)}
+                  >
+                    <Captions />
+                  </button>
+                </div>
+                {playing && live && (
+                  <button
+                    className="interrupt glass"
                     onClick={() => {
-                      call.current?.setMute(!muted)
-                      mute(!muted)
+                      if (conversation) void send({ type: "speech.stop" })
+                      player.current?.interrupt()
+                      statusOf("Listening")
                     }}
                   >
-                    {muted ? <MicOff /> : <Mic />}
-                  </button>
-                ) : (
-                  <button
-                    aria-label={volume ? "Silence audio" : "Enable audio"}
-                    className="round"
-                    onClick={() => changeVolume(volume ? 0 : 0.8)}
-                  >
-                    {volume ? <Volume2 /> : <VolumeX />}
+                    <Pause size={15} />
+                    Stop speaking
                   </button>
                 )}
-                <button
-                  className={"pill " + (playing ? "stop" : "")}
-                  disabled={
-                    !playing &&
-                    (!ready ||
-                      (live && !cap.liveAvailable) ||
-                      (!!conversation && (!conversation.ready || !conversation.online)))
-                  }
-                  onClick={() => (playing ? end() : start(live ? -1 : 0))}
-                >
-                  {playing ? (
-                    live ? (
-                      <PhoneOff />
-                    ) : (
-                      <Square fill="currentColor" />
-                    )
-                  ) : live ? (
-                    <Phone />
-                  ) : (
-                    <Play fill="currentColor" />
-                  )}
-                  {playing ? (live ? "End call" : "Stop demo") : live ? "Start call" : "Play demo"}
-                </button>
-                <button
-                  className="round"
-                  aria-label="Captions"
-                  aria-pressed={cc}
-                  onClick={() => captions(!cc)}
-                >
-                  <Captions />
-                </button>
+              </Stage>
+            ) : (
+              <div className="stage center">
+                {error ? (
+                  <button className="btn" onClick={() => load()}>
+                    Reload Mira
+                  </button>
+                ) : (
+                  <LoaderCircle className="spin" />
+                )}
               </div>
-              {playing && live && (
-                <button
-                  className="interrupt glass"
-                  onClick={() => {
-                    if (conversation) void send({ type: "speech.stop" })
-                    player.current?.interrupt()
-                    statusOf("Listening")
-                  }}
-                >
-                  <Pause size={15} />
-                  Stop speaking
-                </button>
-              )}
-            </Stage>
-          ) : (
-            <div className="stage center">
-              {error ? (
-                <button className="btn" onClick={() => load()}>
-                  Reload Mira
-                </button>
-              ) : (
-                <LoaderCircle className="spin" />
-              )}
-            </div>
-          )}
+            )}
+            {sharing && call.current?.video && (
+              <SharingControls input={call.current.video} state={sharing} muted={muted} />
+            )}
+          </div>
           {conversation && selected ? (
             <Console
               profile={selected}
@@ -522,7 +564,13 @@ function Chat() {
                         ? "Ready to call"
                         : "Set up live calls"}
                   </h3>
-                  <p>Microphone audio goes directly to OpenAI. Your avatar stays on this device.</p>
+                  <p>
+                    OpenAI receives your microphone audio. Your avatar renders locally.{" "}
+                    {cap.videoInput &&
+                      (playing
+                        ? "Muting the microphone only stops audio input."
+                        : "Camera and screen sharing start off.")}
+                  </p>
                   {voicePicker}
                   {picker}
                   {!cap.liveAvailable ? (
@@ -621,8 +669,21 @@ function Chat() {
                 server environment, in its working directory’s .env or in the per-user config.toml.
               </p>
               <p>
-                Calls can incur charges. The broker establishes the session. Audio goes to GPT-Live.
-                Provider terms apply. Captions are cleared when the call ends.
+                OpenAI charges for active audio, with a higher rate while sharing video. Agent and tool
+                usage is billed separately.{" "}
+                <a
+                  href="https://developers.openai.com/api/docs/models/gpt-live-1.2"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Live pricing
+                </a>
+              </p>
+              <p>
+                OpenAI receives your voice and any camera or screen view you share. A screen can reveal
+                an avatar, notifications and other windows. Muting the microphone keeps video on. Stop
+                sharing to prevent new frames. Earlier views can remain in the conversation. End the call
+                for fresh context. Spoken descriptions may appear in transcripts and saved agent history.
               </p>
               <button
                 className="btn"

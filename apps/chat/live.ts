@@ -1,11 +1,13 @@
-import { answer, type LiveVoice } from "@av/protocol"
+import { answer, validOfferSdp, type LiveVoice, type SpeechEagerness } from "@av/protocol"
 import type { Player } from "@av/audio"
+import { canOfferVideo, type Sharing, VideoInput } from "./sharing"
 export type Caption = { who: "user" | "avatar"; line: string }
 type Event = {
   type: string
   delta?: string
   event_id?: string
   client_event_id?: string
+  error?: { client_event_id?: string }
   start_ms?: number
   end_ms?: number
 }
@@ -17,6 +19,11 @@ export class Call {
   private events?: RTCDataChannel
   private track?: MediaStreamTrack
   private started = false
+  private videoSetup = false
+  video?: VideoInput
+  get canRetryAudio() {
+    return this.videoSetup
+  }
   private muted = false
   private mutedId = ""
   private muteTimer?: ReturnType<typeof setTimeout>
@@ -35,12 +42,13 @@ export class Call {
     private onState: (s: string) => void,
     private end: (reason: string) => void,
     private muteFailure: () => void,
+    private onSharing: (state?: Sharing) => void,
     private agent?: AgentClient,
   ) {}
   private send(type: string, event_id?: string) {
     if (this.events?.readyState === "open") this.events.send(JSON.stringify({ type, event_id }))
   }
-  async start(voice?: LiveVoice) {
+  async start(voice?: LiveVoice, speechEagerness?: SpeechEagerness, videoInput = false) {
     const signal = this.controller.signal
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
@@ -79,7 +87,19 @@ export class Call {
       if (!signal.aborted) this.end("The session ended.")
     }
     this.readyTimer = setTimeout(() => this.end("Voice connection timed out."), 22000)
-    await pc.setLocalDescription(await pc.createOffer())
+    let video: RTCRtpTransceiver | undefined
+    if (videoInput && canOfferVideo()) {
+      this.videoSetup = true
+      video = pc.addTransceiver("video", { direction: "sendonly" })
+    }
+    let offer = await pc.createOffer()
+    if (video && !validOfferSdp(offer.sdp ?? "", true)) {
+      video.stop()
+      video = undefined
+      this.videoSetup = false
+      offer = await pc.createOffer()
+    }
+    await pc.setLocalDescription(offer)
     if (pc.iceGatheringState !== "complete")
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(Error("TIMEOUT")), 6000)
@@ -90,21 +110,28 @@ export class Call {
           }
         }
       })
+    if (signal.aborted) return
+    const input = { offerSdp: pc.localDescription!.sdp, voice, speechEagerness }
     const res = this.agent
-      ? await this.agent.offer(pc.localDescription!.sdp, voice)
+      ? await this.agent.offer(input)
       : await fetch("/api/v1/live/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ offerSdp: pc.localDescription?.sdp, voice }),
+          body: JSON.stringify(input),
           signal,
         })
     if (!res.ok) throw Error("SESSION")
     const { answerSdp } = answer.parse(await res.json())
     await pc.setRemoteDescription({ sdp: answerSdp, type: "answer" })
+    if (!signal.aborted && video?.currentDirection === "sendonly") {
+      this.video = new VideoInput(video.sender, events, this.onSharing)
+      this.video.gate(this.started && (!this.agent || this.channelReady))
+    }
   }
   gate(open: boolean) {
     this.channelReady = open
     if (!open) {
+      this.video?.gate(false)
       this.setMute(true)
       return
     }
@@ -112,8 +139,10 @@ export class Call {
   }
   private enable() {
     if (this.agent && !this.channelReady) return
+    this.videoSetup = false
     clearTimeout(this.readyTimer)
     this.track!.enabled = !this.muted
+    this.video?.gate(true)
     this.onState("Listening")
   }
   private event(e: Event) {
@@ -126,10 +155,19 @@ export class Call {
         this.started = true
         this.enable()
         break
-      case "session.closed":
+      case "session.thinking.appended":
+        if (e.client_event_id) this.video?.acknowledge(e.client_event_id, true)
+        break
       case "error":
+      case "session.closed": {
+        const id = e.error?.client_event_id ?? e.client_event_id
+        if (e.type === "error" && id?.startsWith("view_")) {
+          this.video?.acknowledge(id, false)
+          break
+        }
         this.end("Voice session closed. You can try again.")
         break
+      }
       case "session.input_audio.muted":
       case "session.input_audio.unmuted":
         if (e.client_event_id === this.mutedId) {
@@ -214,6 +252,7 @@ export class Call {
   close() {
     if (this.controller.signal.aborted) return
     this.controller.abort()
+    this.video?.close()
     clearTimeout(this.recovery)
     clearTimeout(this.transition)
     clearTimeout(this.readyTimer)
